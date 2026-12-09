@@ -20,7 +20,7 @@ export const TAG_COLOR_OPTIONS: Array<{
   { id: 'purple', label: 'Roxo', bgClass: 'bg-[#A855F7]' },
 ];
 
-export type CandleInterval = '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M';
+export type CandleInterval = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M';
 
 export interface CandleIntervalOption {
   value: CandleInterval;
@@ -28,6 +28,8 @@ export interface CandleIntervalOption {
 }
 
 export const CANDLE_INTERVALS: CandleIntervalOption[] = [
+  { value: '1m', label: '1 minuto' },
+  { value: '5m', label: '5 minutos' },
   { value: '15m', label: '15 minutos' },
   { value: '30m', label: '30 minutos' },
   { value: '1h', label: '1 hora' },
@@ -119,10 +121,18 @@ export interface PriceAlert {
   createdAt: number;
 }
 
+export interface PortfolioEntry {
+  symbol: CoinSymbol;
+  amount: number;
+}
+
 export interface AppConfig {
   coins: CoinMeta[];
   coinTags: Record<string, TagColorId>;
   alerts: PriceAlert[];
+  alertUnreadSymbols?: Record<string, boolean>;
+  portfolio?: PortfolioEntry[];
+  hidePortfolioValues?: boolean;
   selectedSymbol: CoinSymbol;
   interval: CandleInterval;
   currency: CurrencyCode;

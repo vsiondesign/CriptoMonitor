@@ -17,6 +17,7 @@ import {
 } from '../types/crypto.ts';
 import {
   formatCandleAxisLabel,
+  formatCandleFullDate,
   formatCompactPrice,
 } from '../utils/format.ts';
 import {
@@ -56,6 +57,8 @@ const MAX_VISIBLE_COUNT = 3500;
 const DEFAULT_RIGHT_PADDING = 1.5;
 
 const INTERVAL_SECONDS: Record<CandleInterval, number> = {
+  '1m': 60,
+  '5m': 300,
   '15m': 900,
   '30m': 1800,
   '1h': 3600,
@@ -606,7 +609,7 @@ export function DailyCandlestickChart({
   }, [indicators.stochRsi, oscHeight, oscTop, fullSeries, viewStart, viewEnd, indexToX]);
 
   const gridTicks = useMemo(() => {
-    const count = Math.max(5, Math.min(14, Math.round(plotHeight / 95)));
+    const count = Math.max(8, Math.min(24, Math.round(plotHeight / 45)));
     const ticks: Array<{ price: number; y: number }> = [];
     for (let i = 0; i < count; i++) {
       const ratio = i / (count - 1);
@@ -619,7 +622,7 @@ export function DailyCandlestickChart({
   // Continuous X-axis time ticks
   const xTicks = useMemo(() => {
     if (fullSeries.length === 0) return [];
-    const targetCount = chartWidth < 560 ? 4 : 6;
+    const targetCount = Math.max(4, Math.min(16, Math.round(plotWidth / 105)));
     const baseCandleIdx = fullSeries.length - 1;
     const baseTime = fullSeries[baseCandleIdx].candle.time;
     const visibleSpanSeconds = visibleCount * stepSec;
@@ -631,6 +634,7 @@ export function DailyCandlestickChart({
       const idxRounded = Math.round(idxFloat);
       const x = indexToX(idxRounded);
       if (x < pad.left + 20 || x > pad.left + plotWidth - 20) continue;
+      if (ticks.length > 0 && x - ticks[ticks.length - 1].x < 68) continue;
 
       const candle = fullSeries[idxRounded]?.candle;
       const timestamp = candle
@@ -644,7 +648,7 @@ export function DailyCandlestickChart({
       });
     }
     return ticks;
-  }, [fullSeries, viewStart, visibleCount, interval, stepSec, chartWidth, pad.left, plotWidth, indexToX]);
+  }, [fullSeries, viewStart, visibleCount, interval, stepSec, pad.left, plotWidth, indexToX]);
 
   const handleToggleIndicator = (key: keyof IndicatorSettings) => {
     setIndicators((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -964,6 +968,33 @@ export function DailyCandlestickChart({
     livePriceYRaw >= pad.top &&
     livePriceYRaw <= pad.top + plotHeight;
 
+  const hoverX =
+    pointerPos && dragMode === 'none'
+      ? hoveredSeriesIndex !== null
+        ? indexToX(hoveredSeriesIndex)
+        : pointerPos.x
+      : null;
+
+  const hoverTimeLabel = useMemo(() => {
+    if (!pointerPos || dragMode !== 'none' || fullSeries.length === 0) return null;
+    const timeSec =
+      hoveredSeriesIndex !== null
+        ? fullSeries[hoveredSeriesIndex].candle.time
+        : indexFloatToTime(viewStart + ((pointerPos.x - pad.left) / (plotWidth || 1)) * visibleCount);
+    return formatCandleFullDate(timeSec, interval);
+  }, [
+    pointerPos,
+    dragMode,
+    fullSeries,
+    hoveredSeriesIndex,
+    indexFloatToTime,
+    viewStart,
+    pad.left,
+    plotWidth,
+    visibleCount,
+    interval,
+  ]);
+
   const intervalLabel =
     CANDLE_INTERVALS.find((opt) => opt.value === interval)?.label ?? '1 dia';
 
@@ -1008,7 +1039,7 @@ export function DailyCandlestickChart({
                 ? 'cursor-crosshair'
                 : dragMode === 'pan'
                   ? 'cursor-grabbing'
-                  : 'cursor-grab'
+                  : 'cursor-default'
         }`}
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
@@ -1035,13 +1066,17 @@ export function DailyCandlestickChart({
           </div>
         )}
         {loading && fullSeries.length === 0 ? (
-          <div className="flex h-full w-full flex-col justify-between py-4">
-            {[0, 1, 2, 3, 4].map((row) => (
-              <div key={row} className="flex items-center gap-4">
-                <div className="h-px flex-1 bg-[#27272A]" />
-                <div className="h-3 w-16 animate-pulse rounded-sm bg-[#27272A]" />
-              </div>
-            ))}
+          <div
+            role="status"
+            aria-label={`Carregando gráfico de ${coin.symbol}`}
+            className="flex h-full w-full items-center justify-center"
+          >
+            <div className="flex flex-col items-center gap-2.5">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#27272A] border-t-[#3B82F6]" />
+              <span className="font-mono-tabular text-[11px] font-medium text-[#A1A1AA]">
+                Carregando {coin.symbol}...
+              </span>
+            </div>
           </div>
         ) : error && fullSeries.length === 0 ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
@@ -1087,9 +1122,9 @@ export function DailyCandlestickChart({
                 />
                 <text
                   x={pad.left + plotWidth + 10}
-                  y={tick.y + 4}
+                  y={tick.y + 3}
                   fill="#71717A"
-                  fontSize={11}
+                  fontSize={9}
                   className="font-mono-tabular pointer-events-none"
                 >
                   {formatCompactPrice(Math.max(0, tick.price), effectiveCurrency, effectiveUsdBrl, priceDecimals)}
@@ -1113,7 +1148,7 @@ export function DailyCandlestickChart({
                   y={chartHeight - 6}
                   textAnchor="middle"
                   fill="#71717A"
-                  fontSize={11}
+                  fontSize={9}
                   className="font-mono-tabular pointer-events-none"
                 >
                   {tick.label}
@@ -1203,24 +1238,16 @@ export function DailyCandlestickChart({
               )}
 
               {/* Free Crosshair */}
-              {pointerPos && dragMode === 'none' && (
+              {pointerPos && dragMode === 'none' && hoverX !== null && (
                 <>
                   <line
-                    x1={
-                      hoveredSeriesIndex !== null
-                        ? indexToX(hoveredSeriesIndex)
-                        : pointerPos.x
-                    }
+                    x1={hoverX}
                     y1={pad.top}
-                    x2={
-                      hoveredSeriesIndex !== null
-                        ? indexToX(hoveredSeriesIndex)
-                        : pointerPos.x
-                    }
+                    x2={hoverX}
                     y2={pad.top + plotHeight}
                     stroke="#3B82F6"
-                    strokeOpacity={0.35}
-                    strokeDasharray="3 3"
+                    strokeOpacity={0.3}
+                    strokeDasharray="4 3"
                     strokeWidth={1}
                   />
                   <line
@@ -1229,8 +1256,8 @@ export function DailyCandlestickChart({
                     x2={pad.left + plotWidth}
                     y2={pointerPos.y}
                     stroke="#3B82F6"
-                    strokeOpacity={0.28}
-                    strokeDasharray="3 3"
+                    strokeOpacity={0.3}
+                    strokeDasharray="4 3"
                     strokeWidth={1}
                   />
                 </>
@@ -1393,23 +1420,15 @@ export function DailyCandlestickChart({
                       strokeWidth={1.4}
                     />
                   )}
-                  {pointerPos && dragMode === 'none' && (
+                  {pointerPos && dragMode === 'none' && hoverX !== null && (
                     <line
-                      x1={
-                        hoveredSeriesIndex !== null
-                          ? indexToX(hoveredSeriesIndex)
-                          : pointerPos.x
-                      }
+                      x1={hoverX}
                       y1={oscTop}
-                      x2={
-                        hoveredSeriesIndex !== null
-                          ? indexToX(hoveredSeriesIndex)
-                          : pointerPos.x
-                      }
+                      x2={hoverX}
                       y2={oscTop + oscHeight}
                       stroke="#3B82F6"
-                      strokeOpacity={0.35}
-                      strokeDasharray="3 3"
+                      strokeOpacity={0.3}
+                      strokeDasharray="4 3"
                       strokeWidth={1}
                     />
                   )}
@@ -1433,9 +1452,9 @@ export function DailyCandlestickChart({
               <g className="pointer-events-none">
                 <rect
                   x={pad.left + plotWidth + 4}
-                  y={livePriceYRaw - 10}
+                  y={livePriceYRaw - 11}
                   width={Math.max(66, pad.right - 6)}
-                  height={20}
+                  height={22}
                   rx={2}
                   fill="#2563EB"
                 />
@@ -1443,7 +1462,7 @@ export function DailyCandlestickChart({
                   x={pad.left + plotWidth + 10}
                   y={livePriceYRaw + 4}
                   fill="#FFFFFF"
-                  fontSize={11}
+                  fontSize={12}
                   fontWeight={600}
                   className="font-mono-tabular"
                 >
@@ -1467,15 +1486,48 @@ export function DailyCandlestickChart({
                 />
                 <text
                   x={pad.left + plotWidth + 10}
-                  y={pointerPos.y + 4}
+                  y={pointerPos.y + 3}
                   fill="#F4F4F5"
-                  fontSize={11}
+                  fontSize={9}
                   className="font-mono-tabular"
                 >
                   {formatCompactPrice(Math.max(0, yToPrice(pointerPos.y)), effectiveCurrency, effectiveUsdBrl, priceDecimals)}
                 </text>
               </g>
             )}
+
+            {/* Hovered Time Label on X-Axis Ruler */}
+            {hoverX !== null && hoverTimeLabel && (() => {
+              const tagWidth = Math.max(70, hoverTimeLabel.length * 7 + 14);
+              const tagX = Math.max(
+                pad.left,
+                Math.min(pad.left + plotWidth - tagWidth, hoverX - tagWidth / 2),
+              );
+              return (
+                <g className="pointer-events-none">
+                  <rect
+                    x={tagX}
+                    y={chartHeight - 22}
+                    width={tagWidth}
+                    height={19}
+                    rx={2}
+                    fill="#27272A"
+                    stroke="#3B82F6"
+                    strokeOpacity={0.5}
+                  />
+                  <text
+                    x={tagX + tagWidth / 2}
+                    y={chartHeight - 9.5}
+                    textAnchor="middle"
+                    fill="#F4F4F5"
+                    fontSize={9}
+                    className="font-mono-tabular"
+                  >
+                    {hoverTimeLabel}
+                  </text>
+                </g>
+              );
+            })()}
 
             {/* Interactive Y-Axis Price Legend Hit Area (No hover highlight or tooltip) */}
             <rect

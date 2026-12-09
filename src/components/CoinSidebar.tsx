@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Bell, Check, Minus, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Bell, Briefcase, Check, Eye, EyeOff, Minus, Plus, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react';
 import {
   TAG_COLOR_OPTIONS,
   type BinanceUsdtPair,
@@ -14,11 +14,12 @@ import {
   type CoinMeta,
   type CoinSymbol,
   type CurrencyCode,
+  type PortfolioEntry,
   type TagColorId,
   type TickerItem,
   type UsdtMenuSort,
 } from '../types/crypto.ts';
-import { formatCompactPrice, formatPercent, formatPrice } from '../utils/format.ts';
+import { formatCompactPrice, formatPercent, formatPrice, formatQuantity } from '../utils/format.ts';
 import { CoinEmblem } from './CoinEmblem.tsx';
 
 const TAG_BG_BY_ID: Record<TagColorId, string> = Object.fromEntries(
@@ -307,6 +308,11 @@ interface CoinSidebarProps {
   onSetCoinTag: (symbol: CoinSymbol, color: TagColorId | null) => void;
   onReorderCoins: (sourceSymbol: CoinSymbol, targetSymbol: CoinSymbol) => void;
   onOpenAlertManager: (symbol: CoinSymbol) => void;
+  onOpenSettings: () => void;
+  portfolio: PortfolioEntry[];
+  hidePortfolioValues: boolean;
+  onToggleHidePortfolioValues: () => void;
+  onOpenPortfolioManager: () => void;
   activeAlertsCount?: number;
   alertFlashSymbols?: Record<string, number>;
   alertUnreadSymbols?: Record<string, boolean>;
@@ -327,6 +333,11 @@ export function CoinSidebar({
   onSetCoinTag,
   onReorderCoins,
   onOpenAlertManager,
+  onOpenSettings,
+  portfolio,
+  hidePortfolioValues,
+  onToggleHidePortfolioValues,
+  onOpenPortfolioManager,
   activeAlertsCount = 0,
   alertFlashSymbols = {},
   alertUnreadSymbols = {},
@@ -669,6 +680,11 @@ export function CoinSidebar({
     return sorted;
   }, [pairs, searchQuery, menuSort]);
 
+  const sortedPortfolio = useMemo(
+    () => portfolio.slice().sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    [portfolio],
+  );
+
   const handleSelectMenuSort = (sort: UsdtMenuSort) => {
     onMenuSortChange(sort);
     listScrollRef.current?.scrollTo({ top: 0 });
@@ -679,83 +695,8 @@ export function CoinSidebar({
       aria-label="Listagem de criptomoedas"
       className="flex w-full shrink-0 flex-col md:h-full md:min-h-0 md:w-[258px] lg:w-[280px] xl:w-[292px]"
     >
-      {/* Top Row: Compact Dollar Box + "+" and Alert Bell Buttons aligned on the right */}
-      <div ref={menuContainerRef} className="relative mb-1.5 flex shrink-0 items-stretch gap-1">
-        <div
-          role="group"
-          aria-label="Cotação do Dólar"
-          className="grid min-w-0 flex-1 grid-cols-2 divide-x divide-[#2E3446] overflow-hidden rounded border border-[#303648] bg-[#1D212D]"
-        >
-          <button
-            type="button"
-            onClick={() => onSelectSymbol('USDBRL')}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              onOpenAlertManager('USDBRL');
-            }}
-            aria-pressed={selectedSymbol === 'USDBRL'}
-            title="Abrir gráfico do Dólar Brasileiro (botão direito para alerta)"
-            className={`relative flex min-w-0 items-center justify-between gap-1 px-1.5 py-1.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3B82F6] ${
-              alertFlashSymbols.USDBRL
-                ? 'animate-alert-red bg-[#EF4444]/25 text-[#F4F4F5]'
-                : selectedSymbol === 'USDBRL'
-                  ? 'bg-[#0B0D13] text-[#F4F4F5] shadow-[inset_0_0_0_1px_#3B82F6]'
-                  : 'hover:bg-[#242938]'
-            }`}
-          >
-            {!alertFlashSymbols.USDBRL && alertUnreadSymbols.USDBRL && (
-              <span
-                aria-label="Alerta disparado — clique para confirmar visualização"
-                className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#EF4444]"
-              />
-            )}
-            <span className="truncate text-[10px] font-medium text-[#A1A1AA]">
-              Dólar BR
-            </span>
-            <span className="shrink-0 font-mono-tabular text-[11px] font-semibold text-[#F4F4F5]">
-              {formatCompactPrice(
-                tickersBySymbol.USDBRL?.price ?? usdBrl,
-                'BRL',
-                1,
-                4,
-              )}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectSymbol('USDTBRL')}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              onOpenAlertManager('USDTBRL');
-            }}
-            aria-pressed={selectedSymbol === 'USDTBRL'}
-            title="Abrir gráfico do Dólar USDT (botão direito para alerta)"
-            className={`relative flex min-w-0 items-center justify-between gap-1 px-1.5 py-1.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3B82F6] ${
-              alertFlashSymbols.USDTBRL
-                ? 'animate-alert-red bg-[#EF4444]/25 text-[#F4F4F5]'
-                : selectedSymbol === 'USDTBRL'
-                  ? 'bg-[#0B0D13] text-[#F4F4F5] shadow-[inset_0_0_0_1px_#3B82F6]'
-                  : 'hover:bg-[#242938]'
-            }`}
-          >
-            {!alertFlashSymbols.USDTBRL && alertUnreadSymbols.USDTBRL && (
-              <span
-                aria-label="Alerta disparado — clique para confirmar visualização"
-                className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#EF4444]"
-              />
-            )}
-            <span className="truncate text-[10px] font-medium text-[#A1A1AA]">
-              Dólar USDT
-            </span>
-            <span className="shrink-0 font-mono-tabular text-[11px] font-semibold text-[#F4F4F5]">
-              {tickersBySymbol.USDTBRL?.price
-                ? formatCompactPrice(tickersBySymbol.USDTBRL.price, 'BRL', 1, 4)
-                : '—'}
-            </span>
-          </button>
-        </div>
-
+      {/* Top Row: "+" + Alert Bell + Settings Buttons */}
+      <div ref={menuContainerRef} className="relative mb-1.5 flex shrink-0 items-center justify-end gap-1">
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
@@ -763,7 +704,7 @@ export function CoinSidebar({
           aria-haspopup="dialog"
           aria-label="Adicionar ou remover moeda Binance USDT"
           title="Adicionar ou remover moeda"
-          className={`inline-flex w-7 shrink-0 items-center justify-center rounded border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
             menuOpen
               ? 'border-[#3B82F6] bg-[#0B0B0E] text-[#60A5FA]'
               : 'border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:border-[#3F3F46] hover:bg-[#202024]'
@@ -789,7 +730,7 @@ export function CoinSidebar({
               ? `Gerenciar alertas (${activeAlertsCount} ativo${activeAlertsCount === 1 ? '' : 's'})`
               : 'Gerenciar alertas'
           }
-          className={`relative inline-flex w-7 shrink-0 items-center justify-center rounded border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
+          className={`relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
             activeAlertsCount > 0
               ? 'border-[#3B82F6]/45 bg-[#3B82F6]/12 text-[#60A5FA] hover:border-[#3B82F6]/70 hover:bg-[#3B82F6]/20'
               : 'border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:border-[#3F3F46] hover:bg-[#202024]'
@@ -802,6 +743,20 @@ export function CoinSidebar({
               className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#60A5FA]"
             />
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMenuOpen(false);
+            setContextMenu(null);
+            onOpenSettings();
+          }}
+          aria-label="Abrir configurações"
+          title="Configurações"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors duration-150 hover:border-[#3F3F46] hover:bg-[#202024] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]"
+        >
+          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
 
         {menuOpen && (
@@ -1003,6 +958,108 @@ export function CoinSidebar({
         )}
       </div>
 
+      {/* Second Row: Dollar Quotes (USDBRL & USDTBRL) */}
+      <div
+        role="group"
+        aria-label="Cotação do Dólar"
+        className="mb-1.5 grid w-full shrink-0 grid-cols-2 divide-x divide-[#2E3446] overflow-hidden rounded border border-[#303648] bg-[#1D212D]"
+      >
+        <button
+          type="button"
+          onClick={() => onSelectSymbol('USDBRL')}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onOpenAlertManager('USDBRL');
+          }}
+          aria-pressed={selectedSymbol === 'USDBRL'}
+          title="Abrir gráfico do Dólar Brasileiro (botão direito para alerta)"
+          className={`relative flex min-w-0 flex-col items-start justify-center gap-1 px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3B82F6] ${
+            alertFlashSymbols.USDBRL
+              ? 'animate-alert-red bg-[#EF4444]/25 text-[#F4F4F5]'
+              : selectedSymbol === 'USDBRL'
+                ? 'bg-[#0B0D13] text-[#F4F4F5] shadow-[inset_0_0_0_1px_#3B82F6]'
+                : 'hover:bg-[#242938]'
+          }`}
+        >
+          {!alertFlashSymbols.USDBRL && alertUnreadSymbols.USDBRL && (
+            <span
+              aria-label="Alerta disparado — clique para confirmar visualização"
+              className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#EF4444]"
+            />
+          )}
+          <span className="truncate text-[10px] font-medium leading-none text-[#A1A1AA]">
+            Dólar BR
+          </span>
+          <div className="flex w-full min-w-0 items-baseline gap-1 font-mono-tabular leading-none">
+            <span className="shrink-0 text-[11px] font-semibold text-[#F4F4F5]">
+              {formatCompactPrice(
+                tickersBySymbol.USDBRL?.price ?? usdBrl,
+                'BRL',
+                1,
+                4,
+              )}
+            </span>
+            {tickersBySymbol.USDBRL && (
+              <span
+                className={`truncate text-[10px] font-semibold ${
+                  tickersBySymbol.USDBRL.change24h >= 0
+                    ? 'text-[#84A93C]'
+                    : 'text-[#F87171]'
+                }`}
+              >
+                ({formatPercent(tickersBySymbol.USDBRL.change24h, true)})
+              </span>
+            )}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectSymbol('USDTBRL')}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onOpenAlertManager('USDTBRL');
+          }}
+          aria-pressed={selectedSymbol === 'USDTBRL'}
+          title="Abrir gráfico do Dólar USDT (botão direito para alerta)"
+          className={`relative flex min-w-0 flex-col items-start justify-center gap-1 px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3B82F6] ${
+            alertFlashSymbols.USDTBRL
+              ? 'animate-alert-red bg-[#EF4444]/25 text-[#F4F4F5]'
+              : selectedSymbol === 'USDTBRL'
+                ? 'bg-[#0B0D13] text-[#F4F4F5] shadow-[inset_0_0_0_1px_#3B82F6]'
+                : 'hover:bg-[#242938]'
+          }`}
+        >
+          {!alertFlashSymbols.USDTBRL && alertUnreadSymbols.USDTBRL && (
+            <span
+              aria-label="Alerta disparado — clique para confirmar visualização"
+              className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#EF4444]"
+            />
+          )}
+          <span className="truncate text-[10px] font-medium leading-none text-[#A1A1AA]">
+            Dólar USDT
+          </span>
+          <div className="flex w-full min-w-0 items-baseline gap-1 font-mono-tabular leading-none">
+            <span className="shrink-0 text-[11px] font-semibold text-[#F4F4F5]">
+              {tickersBySymbol.USDTBRL?.price
+                ? formatCompactPrice(tickersBySymbol.USDTBRL.price, 'BRL', 1, 4)
+                : '—'}
+            </span>
+            {tickersBySymbol.USDTBRL && (
+              <span
+                className={`truncate text-[10px] font-semibold ${
+                  tickersBySymbol.USDTBRL.change24h >= 0
+                    ? 'text-[#84A93C]'
+                    : 'text-[#F87171]'
+                }`}
+              >
+                ({formatPercent(tickersBySymbol.USDTBRL.change24h, true)})
+              </span>
+            )}
+          </div>
+        </button>
+      </div>
+
       <div className="max-h-[34dvh] overflow-y-auto px-0.5 py-0.5 md:min-h-0 md:max-h-none md:flex-1">
         <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 md:grid-cols-1">
           {coins.map((coin, index) => (
@@ -1043,6 +1100,94 @@ export function CoinSidebar({
           ))}
         </div>
       </div>
+
+      {/* Mini Portfolio Manager */}
+      <section
+        aria-label="Mini gestor de portfólio"
+        className="mt-2 flex shrink-0 flex-col rounded border border-[#27272A] bg-[#18181B]"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[#27272A] px-2.5 py-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" aria-hidden="true" />
+            <h2 className="truncate text-xs font-semibold text-[#F4F4F5]">Portfólio</h2>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={onToggleHidePortfolioValues}
+              aria-label={hidePortfolioValues ? 'Mostrar valores do portfólio' : 'Ocultar valores do portfólio'}
+              title={hidePortfolioValues ? 'Mostrar valores' : 'Ocultar valores'}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#27272A] bg-[#121215] text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3B82F6]"
+            >
+              {hidePortfolioValues ? (
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenPortfolioManager}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-[#3B82F6]/40 bg-[#3B82F6]/12 px-2 text-[11px] font-medium text-[#60A5FA] transition-colors hover:border-[#3B82F6] hover:bg-[#3B82F6]/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3B82F6]"
+            >
+              Gerir
+            </button>
+          </div>
+        </div>
+
+        {sortedPortfolio.length === 0 ? (
+          <div className="px-2.5 py-3 text-center text-[11px] font-normal text-[#71717A]">
+            Nenhuma moeda no portfólio.
+          </div>
+        ) : (
+          <div className="max-h-[28dvh] overflow-y-auto px-2 py-1.5">
+            <div className="flex flex-col gap-0.5">
+              {sortedPortfolio.map((entry) => {
+                const unitPrice = tickersBySymbol[entry.symbol]?.price ?? 0;
+                const totalValue = unitPrice > 0 ? entry.amount * unitPrice : 0;
+                return (
+                  <div
+                    key={entry.symbol}
+                    className="grid w-full grid-cols-[54px_minmax(0,1fr)_auto] items-center gap-1.5 px-1 py-1 text-left font-normal"
+                  >
+                    <span className="truncate font-mono-tabular text-[11px] font-normal text-[#F4F4F5]">
+                      {entry.symbol}
+                    </span>
+                    <span className="truncate text-right font-mono-tabular text-[9px] font-normal text-[#71717A]">
+                      {formatQuantity(entry.amount)}
+                    </span>
+                    <span className="shrink-0 text-right font-mono-tabular text-[11px] font-normal text-[#F4F4F5]">
+                      {hidePortfolioValues
+                        ? '•••••'
+                        : unitPrice > 0
+                          ? formatCompactPrice(totalValue, currency, usdBrl)
+                          : '—'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 border-t border-[#27272A] bg-[#141418] px-2.5 py-1.5">
+          <span className="text-[11px] font-normal text-[#A1A1AA]">Total</span>
+          <span className="font-mono-tabular text-xs font-bold text-[#60A5FA]">
+            {hidePortfolioValues
+              ? '•••••'
+              : formatCompactPrice(
+                  sortedPortfolio.reduce((sum, entry) => {
+                    const price = tickersBySymbol[entry.symbol]?.price ?? 0;
+                    return sum + (price > 0 ? entry.amount * price : 0);
+                  }, 0),
+                  currency,
+                  usdBrl,
+                )}
+          </span>
+        </div>
+      </section>
     </aside>
   );
 }

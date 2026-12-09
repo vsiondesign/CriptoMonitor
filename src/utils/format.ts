@@ -75,13 +75,27 @@ export function formatPercent(change: number, showSign = true): string {
   return `${sign}${value.toFixed(2).replace('.', ',')}%`;
 }
 
+export function formatQuantity(amount: number): string {
+  if (!Number.isFinite(amount)) return '0';
+  return new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 8,
+  }).format(amount);
+}
+
 export function formatCandleAxisLabel(
   unixSeconds: number,
-  interval: '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M',
+  interval: '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M',
   visibleSpanSeconds = 0,
 ): string {
   const d = new Date(unixSeconds * 1000);
-  if (interval === '15m' || interval === '30m' || interval === '1h') {
+  if (
+    interval === '1m' ||
+    interval === '5m' ||
+    interval === '15m' ||
+    interval === '30m' ||
+    interval === '1h'
+  ) {
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const hours = String(d.getHours()).padStart(2, '0');
@@ -120,10 +134,17 @@ export function formatCandleAxisLabel(
 
 export function formatCandleFullDate(
   unixSeconds: number,
-  interval: '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M',
+  interval: '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M',
 ): string {
   const d = new Date(unixSeconds * 1000);
-  if (interval === '15m' || interval === '30m' || interval === '1h' || interval === '4h') {
+  if (
+    interval === '1m' ||
+    interval === '5m' ||
+    interval === '15m' ||
+    interval === '30m' ||
+    interval === '1h' ||
+    interval === '4h'
+  ) {
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const hours = String(d.getHours()).padStart(2, '0');

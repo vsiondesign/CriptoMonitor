@@ -12,6 +12,7 @@ import {
   type CandlePoint,
   type CoinMeta,
   type CoinSymbol,
+  type PortfolioEntry,
   type PriceAlert,
   type TagColorId,
   type TickerItem,
@@ -19,12 +20,16 @@ import {
   type UsdtMenuSort,
 } from './src/types/crypto.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const APP_ROOT =
+  typeof __dirname !== 'undefined'
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
-const CONFIG_DIR = path.resolve(__dirname, 'data');
+const CONFIG_DIR = process.env.CRIPTO_DATA_DIR
+  ? path.resolve(process.env.CRIPTO_DATA_DIR)
+  : path.resolve(APP_ROOT, 'data');
 const CONFIG_FILE_PATH = path.join(CONFIG_DIR, 'cripto-config.json');
 
 const COIN_CATALOG: Array<{
@@ -47,6 +52,8 @@ const SYMBOL_REGEX = /^[A-Z0-9]{1,20}$/;
 const VALID_TAG_COLORS = new Set<string>(TAG_COLOR_OPTIONS.map((t) => t.id));
 
 const INTERVAL_MAP: Record<CandleInterval, { binance: string; bitfinex: string; ttlMs: number }> = {
+  '1m': { binance: '1m', bitfinex: '1m', ttlMs: 2000 },
+  '5m': { binance: '5m', bitfinex: '5m', ttlMs: 3000 },
   '15m': { binance: '15m', bitfinex: '15m', ttlMs: 4000 },
   '30m': { binance: '30m', bitfinex: '30m', ttlMs: 5000 },
   '1h': { binance: '1h', bitfinex: '1h', ttlMs: 8000 },
@@ -143,11 +150,48 @@ async function fetchUsdBrlTicker(): Promise<TickerItem> {
   }
 
   try {
+    const json = (await fetchJsonWithTimeout(
+      'https://economia.awesomeapi.com.br/json/last/USD-BRL',
+      4000,
+    )) as {
+      USDBRL?: {
+        bid?: string;
+        high?: string;
+        low?: string;
+        pctChange?: string;
+      };
+    };
+    const row = json?.USDBRL;
+    const price = Number(row?.bid);
+    const change24h = Number(row?.pctChange);
+    const high24h = Number(row?.high);
+    const low24h = Number(row?.low);
+
+    if (Number.isFinite(price) && price > 0) {
+      usdBrlCache = { rate: price, expiresAt: now + 60 * 1000 };
+      const item: TickerItem = {
+        symbol: 'USDBRL',
+        name: 'Dólar Brasileiro',
+        price,
+        change24h: Number.isFinite(change24h) ? Number(change24h.toFixed(3)) : 0,
+        high24h: Number.isFinite(high24h) ? high24h : price,
+        low24h: Number.isFinite(low24h) ? low24h : price,
+        volume24h: 0,
+        updatedAt: now,
+      };
+      usdBrlTickerCache = { item, expiresAt: now + 15000 };
+      return item;
+    }
+  } catch {
+    // Fallback to Yahoo Finance 1d below
+  }
+
+  try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const res = await fetch(
-        'https://query1.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1d&range=5d',
+        'https://query1.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1d&range=1d',
         {
           signal: controller.signal,
           headers: {
@@ -171,9 +215,7 @@ async function fetchUsdBrlTicker(): Promise<TickerItem> {
         const prevClose =
           typeof meta?.chartPreviousClose === 'number' && meta.chartPreviousClose > 0
             ? meta.chartPreviousClose
-            : closes.length >= 2
-              ? closes[closes.length - 2]
-              : price;
+            : price;
 
         if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
           usdBrlCache = { rate: price, expiresAt: now + 60 * 1000 };
@@ -471,7 +513,7 @@ async function getLatestTickers(symbols: CoinSymbol[] = DEFAULT_SYMBOLS): Promis
 
   tickerCacheByKey.set(cacheKey, {
     data: payload,
-    expiresAt: Date.now() + 800,
+    expiresAt: Date.now() + 400,
   });
 
   return payload;
@@ -550,6 +592,8 @@ async function fetchUsdBrlCandlesFromYahoo(
   beforeSec?: number,
 ): Promise<{ candles: CandlePoint[]; hasMore: boolean }> {
   const yahooConfig: Record<CandleInterval, { yInterval: string; range: string; aggregate4h?: boolean }> = {
+    '1m': { yInterval: '1m', range: '7d' },
+    '5m': { yInterval: '5m', range: '60d' },
     '15m': { yInterval: '15m', range: '60d' },
     '30m': { yInterval: '30m', range: '60d' },
     '1h': { yInterval: '1h', range: '730d' },
@@ -714,6 +758,9 @@ function getDefaultConfig(): AppConfig {
     coins: defaultCoins,
     coinTags: {},
     alerts: [],
+    alertUnreadSymbols: {},
+    portfolio: [],
+    hidePortfolioValues: false,
     selectedSymbol: defaultCoins[0].symbol,
     interval: '1d',
     currency: 'USD',
@@ -913,10 +960,43 @@ function sanitizeConfig(raw: unknown): AppConfig {
     }
   }
 
+  // Portfolio entries
+  const portfolio: PortfolioEntry[] = [];
+  if (Array.isArray(src.portfolio)) {
+    const seenPortfolio = new Set<string>();
+    for (const rawEntry of src.portfolio) {
+      if (!rawEntry || typeof rawEntry !== 'object') continue;
+      const e = rawEntry as Partial<PortfolioEntry>;
+      const sym = String(e.symbol || '').trim().toUpperCase();
+      if (!sym || seenPortfolio.has(sym) || !SYMBOL_REGEX.test(sym)) continue;
+      const amount = Number(e.amount);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+      seenPortfolio.add(sym);
+      portfolio.push({ symbol: sym, amount });
+      if (portfolio.length >= 200) break;
+    }
+  }
+
+  // Unread alert badges
+  const alertUnreadSymbols: Record<string, boolean> = {};
+  if (src.alertUnreadSymbols && typeof src.alertUnreadSymbols === 'object' && !Array.isArray(src.alertUnreadSymbols)) {
+    for (const [rawSym, flag] of Object.entries(src.alertUnreadSymbols as Record<string, unknown>)) {
+      const sym = rawSym.trim().toUpperCase();
+      if (flag === true && SYMBOL_REGEX.test(sym)) {
+        alertUnreadSymbols[sym] = true;
+      }
+    }
+  }
+
+  const hidePortfolioValues = Boolean(src.hidePortfolioValues);
+
   return {
     coins,
     coinTags,
     alerts,
+    alertUnreadSymbols,
+    portfolio,
+    hidePortfolioValues,
     selectedSymbol,
     interval,
     currency,
@@ -1274,7 +1354,7 @@ async function startServer() {
     if (!streamTimer) {
       streamTimer = setInterval(() => {
         void broadcastTickers();
-      }, 1000);
+      }, 500);
     }
 
     try {
@@ -1309,20 +1389,31 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = process.env.CRIPTO_DIST_DIR
+      ? path.resolve(process.env.CRIPTO_DIST_DIR)
+      : path.resolve(APP_ROOT, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Cripto server listening on http://0.0.0.0:${PORT}`);
+  return await new Promise<{ port: number }>((resolve) => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
+      const addr = server.address();
+      const actualPort = typeof addr === 'object' && addr ? addr.port : PORT;
+      console.log(`Cripto server listening on http://0.0.0.0:${actualPort}`);
+      resolve({ port: actualPort });
+    });
   });
 }
+
+export { startServer };
 
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled rejection:', reason);
 });
 
-void startServer();
+if (process.env.CRIPTO_ELECTRON !== '1') {
+  void startServer();
+}

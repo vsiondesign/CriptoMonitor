@@ -16,19 +16,19 @@
       "pair": "ETH/USDT"
     },
     {
-      "symbol": "LINK",
-      "name": "LINK",
-      "pair": "LINK/USDT"
-    },
-    {
-      "symbol": "ADA",
-      "name": "Cardano",
-      "pair": "ADA/USDT"
-    },
-    {
       "symbol": "NEO",
       "name": "Neo",
       "pair": "NEO/USDT"
+    },
+    {
+      "symbol": "XTZ",
+      "name": "XTZ",
+      "pair": "XTZ/USDT"
+    },
+    {
+      "symbol": "QTUM",
+      "name": "QTUM",
+      "pair": "QTUM/USDT"
     }
   ],
   "coinTags": {
@@ -36,9 +36,40 @@
     "LTC": "green"
   },
   "alerts": [],
-  "selectedSymbol": "LTC",
-  "interval": "1h",
-  "currency": "USD",
+  "alertUnreadSymbols": {},
+  "portfolio": [
+    {
+      "symbol": "LTC",
+      "amount": 66.7259
+    },
+    {
+      "symbol": "XTZ",
+      "amount": 318.491
+    },
+    {
+      "symbol": "QTUM",
+      "amount": 105.078
+    },
+    {
+      "symbol": "ADA",
+      "amount": 350.923
+    },
+    {
+      "symbol": "DOT",
+      "amount": 81.568
+    },
+    {
+      "symbol": "ETH",
+      "amount": 0.00657633
+    },
+    {
+      "symbol": "NEO",
+      "amount": 213
+    }
+  ],
+  "selectedSymbol": "BTC",
+  "interval": "1d",
+  "currency": "BRL",
   "chartHeight": 640,
   "indicators": {
     "bollinger": false,
@@ -49,21 +80,55 @@
   "drawingsByKey": {
     "BTC:1M": [
       {
-        "id": "drw_1796811049392_v30f",
+        "id": "drw_1796839076986_ajqn",
         "type": "trendline",
         "points": [
           {
-            "time": 1569785741,
+            "time": 1551229963,
             "price": 0
           },
           {
-            "time": 1896109139,
-            "price": 57125.668368767016
+            "time": 1857809248,
+            "price": 49622.75746675581
+          }
+        ]
+      },
+      {
+        "id": "drw_1796839105808_y22v",
+        "type": "trendline",
+        "points": [
+          {
+            "time": 1487331919,
+            "price": 0
+          },
+          {
+            "time": 1789590720,
+            "price": 141765.15085323958
+          }
+        ]
+      }
+    ],
+    "ETH:1M": [
+      {
+        "id": "drw_1796839046139_m7r4",
+        "type": "triangle",
+        "points": [
+          {
+            "time": 1758592856,
+            "price": 4729.661161025171
+          },
+          {
+            "time": 1769736601,
+            "price": 1793.8075101855768
+          },
+          {
+            "time": 1831704373,
+            "price": 409.6365860231331
           }
         ]
       }
     ]
   },
-  "menuSort": "gain_desc",
-  "updatedAt": 1796830621025
+  "menuSort": "alpha",
+  "updatedAt": 1796845111691
 }

@@ -3,6 +3,8 @@ import { Bell, RotateCcw, X } from 'lucide-react';
 import { AlertManagerModal } from './components/AlertManagerModal.tsx';
 import { CoinSidebar } from './components/CoinSidebar.tsx';
 import { DailyCandlestickChart } from './components/DailyCandlestickChart.tsx';
+import { PortfolioManagerModal } from './components/PortfolioManagerModal.tsx';
+import { SettingsModal } from './components/SettingsModal.tsx';
 import type { ChartDrawing, IndicatorSettings } from './types/chartTools.ts';
 import {
   CANDLE_INTERVALS,
@@ -17,6 +19,7 @@ import {
   type CoinMeta,
   type CoinSymbol,
   type CurrencyCode,
+  type PortfolioEntry,
   type PriceAlert,
   type TagColorId,
   type TickerItem,
@@ -271,6 +274,31 @@ function readStoredAlertUnread(): Record<string, boolean> {
   }
 }
 
+function readStoredPortfolio(): PortfolioEntry[] {
+  try {
+    const raw = localStorage.getItem('cripto_portfolio_v1');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const valid: PortfolioEntry[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const p = item as Partial<PortfolioEntry>;
+      const sym = typeof p.symbol === 'string' ? p.symbol.trim().toUpperCase() : '';
+      if (!sym || seen.has(sym) || !/^[A-Z0-9]{1,20}$/.test(sym)) continue;
+      const amount = Number(p.amount);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+      seen.add(sym);
+      valid.push({ symbol: sym, amount });
+      if (valid.length >= 200) break;
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
 function serializeConfigFields(cfg: Omit<AppConfig, 'updatedAt'>): string {
   return JSON.stringify(cfg);
 }
@@ -280,6 +308,16 @@ export default function App() {
   const [coinTags, setCoinTags] = useState<Record<string, TagColorId>>(readStoredCoinTags);
   const [alerts, setAlerts] = useState<PriceAlert[]>(readStoredAlerts);
   const [alertModalSymbol, setAlertModalSymbol] = useState<CoinSymbol | null>(null);
+  const [portfolio, setPortfolio] = useState<PortfolioEntry[]>(readStoredPortfolio);
+  const [hidePortfolioValues, setHidePortfolioValues] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cripto_hide_portfolio_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [portfolioModalOpen, setPortfolioModalOpen] = useState<boolean>(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
   const [firedAlerts, setFiredAlerts] = useState<PriceAlert[]>([]);
   const [alertFlashSymbols, setAlertFlashSymbols] = useState<Record<string, number>>({});
   const [alertUnreadSymbols, setAlertUnreadSymbols] = useState<Record<string, boolean>>(
@@ -330,6 +368,9 @@ export default function App() {
       coins,
       coinTags,
       alerts,
+      alertUnreadSymbols,
+      portfolio,
+      hidePortfolioValues,
       selectedSymbol,
       interval,
       currency,
@@ -341,6 +382,9 @@ export default function App() {
       coins,
       coinTags,
       alerts,
+      alertUnreadSymbols,
+      portfolio,
+      hidePortfolioValues,
       selectedSymbol,
       interval,
       currency,
@@ -355,10 +399,13 @@ export default function App() {
 
   const coinSymbolsParam = useMemo(() => {
     const syms = new Set(coins.map((c) => c.symbol));
+    for (const entry of portfolio) {
+      syms.add(entry.symbol);
+    }
     syms.add('USDBRL');
     syms.add('USDTBRL');
     return Array.from(syms).join(',');
-  }, [coins]);
+  }, [coins, portfolio]);
 
   const triggerServerSave = useCallback(async () => {
     if (inFlightSaveRef.current) {
@@ -435,6 +482,12 @@ export default function App() {
             coins: safeCoins,
             coinTags: cfg.coinTags ?? {},
             alerts: Array.isArray(cfg.alerts) ? cfg.alerts : [],
+            alertUnreadSymbols:
+              cfg.alertUnreadSymbols && typeof cfg.alertUnreadSymbols === 'object'
+                ? cfg.alertUnreadSymbols
+                : {},
+            portfolio: Array.isArray(cfg.portfolio) ? cfg.portfolio : [],
+            hidePortfolioValues: Boolean(cfg.hidePortfolioValues),
             selectedSymbol: cfg.selectedSymbol ?? safeCoins[0].symbol,
             interval: cfg.interval ?? '1d',
             currency: cfg.currency === 'BRL' ? 'BRL' : 'USD',
@@ -447,6 +500,9 @@ export default function App() {
           setCoins(hydratedSnapshot.coins);
           setCoinTags(hydratedSnapshot.coinTags);
           setAlerts(hydratedSnapshot.alerts);
+          setAlertUnreadSymbols(hydratedSnapshot.alertUnreadSymbols ?? {});
+          setPortfolio(hydratedSnapshot.portfolio ?? []);
+          setHidePortfolioValues(Boolean(hydratedSnapshot.hidePortfolioValues));
           setSelectedSymbol(hydratedSnapshot.selectedSymbol);
           setIntervalValue(hydratedSnapshot.interval);
           setCurrency(hydratedSnapshot.currency);
@@ -543,6 +599,22 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [alerts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cripto_portfolio_v1', JSON.stringify(portfolio));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [portfolio]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cripto_hide_portfolio_v1', String(hidePortfolioValues));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [hidePortfolioValues]);
 
   useEffect(() => {
     try {
@@ -739,6 +811,7 @@ export default function App() {
     async (symbol: CoinSymbol, iv: CandleInterval, silent = false) => {
       const viewKey = `${symbol}:${iv}`;
       if (!silent) {
+        setCandles([]);
         setCandlesLoading(true);
         setCandlesError(null);
         setHasMoreHistory(true);
@@ -841,7 +914,11 @@ export default function App() {
   useEffect(() => {
     void fetchCandles(selectedSymbol, interval, false);
     const refreshMs =
-      interval === '15m' || interval === '30m' || interval === '1h' ? 8000 : 15000;
+      interval === '1m' || interval === '5m'
+        ? 4000
+        : interval === '15m' || interval === '30m' || interval === '1h'
+          ? 8000
+          : 15000;
     const refreshTimer = window.setInterval(() => {
       void fetchCandles(selectedSymbol, interval, true);
     }, refreshMs);
@@ -1088,6 +1165,91 @@ export default function App() {
     setFiredAlerts((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
+  const handleUpsertPortfolioEntry = useCallback((symbol: CoinSymbol, amount: number) => {
+    userModifiedRef.current = true;
+    const normalizedSym = symbol.trim().toUpperCase();
+    setPortfolio((prev) => {
+      const idx = prev.findIndex((p) => p.symbol === normalizedSym);
+      if (idx !== -1) {
+        const next = prev.slice();
+        next[idx] = { symbol: normalizedSym, amount };
+        return next;
+      }
+      return [...prev, { symbol: normalizedSym, amount }];
+    });
+  }, []);
+
+  const handleRemovePortfolioEntry = useCallback((symbol: CoinSymbol) => {
+    userModifiedRef.current = true;
+    setPortfolio((prev) => prev.filter((p) => p.symbol !== symbol));
+  }, []);
+
+  const handleRestoreBackup = useCallback(async (rawConfig: unknown): Promise<boolean> => {
+    if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
+      return false;
+    }
+    const candidate = rawConfig as Partial<AppConfig>;
+    if (!Array.isArray(candidate.coins) || candidate.coins.length === 0) {
+      return false;
+    }
+
+    try {
+      const res = await fetch('/api/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rawConfig),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as { ok?: boolean; config?: AppConfig };
+      const cfg = data.config ?? (candidate as AppConfig);
+
+      const safeCoins = Array.isArray(cfg.coins) && cfg.coins.length > 0 ? cfg.coins : COINS;
+      const safeDrawings =
+        cfg.drawingsByKey && typeof cfg.drawingsByKey === 'object' ? cfg.drawingsByKey : {};
+      const safeIndicators =
+        cfg.indicators && typeof cfg.indicators === 'object'
+          ? cfg.indicators
+          : DEFAULT_INDICATORS;
+
+      const restoredSnapshot: Omit<AppConfig, 'updatedAt'> = {
+        coins: safeCoins,
+        coinTags: cfg.coinTags ?? {},
+        alerts: Array.isArray(cfg.alerts) ? cfg.alerts : [],
+        alertUnreadSymbols:
+          cfg.alertUnreadSymbols && typeof cfg.alertUnreadSymbols === 'object'
+            ? cfg.alertUnreadSymbols
+            : {},
+        portfolio: Array.isArray(cfg.portfolio) ? cfg.portfolio : [],
+        hidePortfolioValues: Boolean(cfg.hidePortfolioValues),
+        selectedSymbol: cfg.selectedSymbol ?? safeCoins[0].symbol,
+        interval: cfg.interval ?? '1d',
+        currency: cfg.currency === 'BRL' ? 'BRL' : 'USD',
+        indicators: safeIndicators,
+        drawingsByKey: safeDrawings,
+        menuSort: cfg.menuSort ?? 'alpha',
+      };
+
+      userModifiedRef.current = true;
+      lastSavedSignatureRef.current = serializeConfigFields(restoredSnapshot);
+
+      setCoins(restoredSnapshot.coins);
+      setCoinTags(restoredSnapshot.coinTags);
+      setAlerts(restoredSnapshot.alerts);
+      setAlertUnreadSymbols(restoredSnapshot.alertUnreadSymbols ?? {});
+      setPortfolio(restoredSnapshot.portfolio ?? []);
+      setHidePortfolioValues(Boolean(restoredSnapshot.hidePortfolioValues));
+      setSelectedSymbol(restoredSnapshot.selectedSymbol);
+      setIntervalValue(restoredSnapshot.interval);
+      setCurrency(restoredSnapshot.currency);
+      setIndicators(restoredSnapshot.indicators);
+      setDrawingsByKey(restoredSnapshot.drawingsByKey);
+      setMenuSort(restoredSnapshot.menuSort);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const activeAlertsCount = useMemo(
     () => alerts.filter((a) => a.enabled && a.triggeredAt === null).length,
     [alerts],
@@ -1108,6 +1270,14 @@ export default function App() {
           onSetCoinTag={handleSetCoinTag}
           onReorderCoins={handleReorderCoins}
           onOpenAlertManager={handleOpenAlertManager}
+          onOpenSettings={() => setSettingsModalOpen(true)}
+          portfolio={portfolio}
+          hidePortfolioValues={hidePortfolioValues}
+          onToggleHidePortfolioValues={() => {
+            userModifiedRef.current = true;
+            setHidePortfolioValues((prev) => !prev);
+          }}
+          onOpenPortfolioManager={() => setPortfolioModalOpen(true)}
           activeAlertsCount={activeAlertsCount}
           alertFlashSymbols={alertFlashSymbols}
           alertUnreadSymbols={alertUnreadSymbols}
@@ -1157,6 +1327,25 @@ export default function App() {
         onToggleAlert={handleToggleAlert}
         onRearmAlert={handleRearmAlert}
         onDeleteAlert={handleDeleteAlert}
+      />
+
+      <PortfolioManagerModal
+        open={portfolioModalOpen}
+        coins={coins}
+        portfolio={portfolio}
+        tickersBySymbol={tickersBySymbol}
+        currency={currency}
+        usdBrl={usdBrl}
+        onClose={() => setPortfolioModalOpen(false)}
+        onUpsertEntry={handleUpsertPortfolioEntry}
+        onRemoveEntry={handleRemovePortfolioEntry}
+      />
+
+      <SettingsModal
+        open={settingsModalOpen}
+        configSnapshot={currentConfigSnapshot}
+        onClose={() => setSettingsModalOpen(false)}
+        onRestoreBackup={handleRestoreBackup}
       />
 
       {firedAlerts.length > 0 && (

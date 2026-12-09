@@ -178,7 +178,12 @@ export function computePivotLevels(
   let refClose = 0;
 
   const isIntraday =
-    interval === '15m' || interval === '30m' || interval === '1h' || interval === '4h';
+    interval === '1m' ||
+    interval === '5m' ||
+    interval === '15m' ||
+    interval === '30m' ||
+    interval === '1h' ||
+    interval === '4h';
 
   if (isIntraday) {
     // Aggregate previous completed UTC calendar day when available
