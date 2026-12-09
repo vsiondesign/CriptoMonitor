@@ -13,6 +13,13 @@
     background-color: #111113;
     color: #F4F4F5;
     color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: #27272A transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #27272A transparent;
   }
 
   h1, h2, h3, .font-display {

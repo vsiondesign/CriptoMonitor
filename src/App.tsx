@@ -26,9 +26,6 @@ import {
 import { bindAudioUnlockOnce, playAlertSound } from './utils/alertSound.ts';
 import { formatPrice } from './utils/format.ts';
 
-const DEFAULT_CHART_HEIGHT = 640;
-const MIN_CHART_HEIGHT = 200;
-
 const DEFAULT_INDICATORS: IndicatorSettings = {
   bollinger: true,
   stochRsi: false,
@@ -123,18 +120,6 @@ function readStoredCoinTags(): Record<string, TagColorId> {
     // Ignore storage parse error
   }
   return {};
-}
-
-function readStoredChartHeight(): number {
-  try {
-    const saved = Number(localStorage.getItem('cripto_chart_height'));
-    if (Number.isFinite(saved) && saved >= MIN_CHART_HEIGHT) {
-      return saved;
-    }
-  } catch {
-    // Fallback when storage is unavailable
-  }
-  return DEFAULT_CHART_HEIGHT;
 }
 
 function readStoredIndicators(): IndicatorSettings {
@@ -305,7 +290,6 @@ export default function App() {
   );
   const [interval, setIntervalValue] = useState<CandleInterval>(readStoredInterval);
   const [currency, setCurrency] = useState<CurrencyCode>(readStoredCurrency);
-  const [chartHeight, setChartHeight] = useState<number>(readStoredChartHeight);
   const [indicators, setIndicators] = useState<IndicatorSettings>(readStoredIndicators);
   const [drawingsByKey, setDrawingsByKey] = useState<Record<string, ChartDrawing[]>>(
     readStoredDrawings,
@@ -349,7 +333,6 @@ export default function App() {
       selectedSymbol,
       interval,
       currency,
-      chartHeight,
       indicators,
       drawingsByKey,
       menuSort,
@@ -361,7 +344,6 @@ export default function App() {
       selectedSymbol,
       interval,
       currency,
-      chartHeight,
       indicators,
       drawingsByKey,
       menuSort,
@@ -456,10 +438,6 @@ export default function App() {
             selectedSymbol: cfg.selectedSymbol ?? safeCoins[0].symbol,
             interval: cfg.interval ?? '1d',
             currency: cfg.currency === 'BRL' ? 'BRL' : 'USD',
-            chartHeight:
-              typeof cfg.chartHeight === 'number' && Number.isFinite(cfg.chartHeight)
-                ? cfg.chartHeight
-                : DEFAULT_CHART_HEIGHT,
             indicators: safeIndicators,
             drawingsByKey: safeDrawings,
             menuSort: cfg.menuSort ?? 'alpha',
@@ -472,7 +450,6 @@ export default function App() {
           setSelectedSymbol(hydratedSnapshot.selectedSymbol);
           setIntervalValue(hydratedSnapshot.interval);
           setCurrency(hydratedSnapshot.currency);
-          setChartHeight(hydratedSnapshot.chartHeight);
           setIndicators(hydratedSnapshot.indicators);
           setDrawingsByKey(hydratedSnapshot.drawingsByKey);
           setMenuSort(hydratedSnapshot.menuSort);
@@ -534,14 +511,6 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [currency]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('cripto_chart_height', String(chartHeight));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [chartHeight]);
 
   useEffect(() => {
     try {
@@ -944,14 +913,6 @@ export default function App() {
     setCurrency(nextCurrency);
   }, []);
 
-  const handleChartHeightChange: React.Dispatch<React.SetStateAction<number>> = useCallback(
-    (action) => {
-      userModifiedRef.current = true;
-      setChartHeight(action);
-    },
-    [],
-  );
-
   const handleIndicatorsChange: React.Dispatch<React.SetStateAction<IndicatorSettings>> =
     useCallback((action) => {
       userModifiedRef.current = true;
@@ -1133,56 +1094,52 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#111113] text-[#F4F4F5]">
-      {/* Main Workspace: Chart on Left + Coin Listing on Right */}
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-start gap-5 lg:flex-row">
-          <div className="w-full min-w-0 flex-1">
-            <DailyCandlestickChart
-              coin={selectedCoin}
-              ticker={tickersBySymbol[selectedSymbol]}
-              candles={candles}
-              loading={candlesLoading}
-              loadingHistory={loadingHistory}
-              hasMoreHistory={hasMoreHistory}
-              error={candlesError}
-              interval={interval}
-              onIntervalChange={handleIntervalChange}
-              currency={currency}
-              onCurrencyChange={handleCurrencyChange}
-              usdBrl={usdBrl}
-              onRetry={() => void fetchCandles(selectedSymbol, interval)}
-              onLoadMoreHistory={() => void loadOlderHistory()}
-              isLiveConnected={isLiveConnected}
-              chartHeight={chartHeight}
-              onChartHeightChange={handleChartHeightChange}
-              indicators={indicators}
-              onIndicatorsChange={handleIndicatorsChange}
-              drawingsByKey={drawingsByKey}
-              onDrawingsByKeyChange={handleDrawingsByKeyChange}
-              activeAlertsCount={activeAlertsCount}
-              onOpenAlerts={() => handleOpenAlertManager(selectedSymbol)}
-            />
-          </div>
+    <div className="min-h-dvh w-full bg-[#111113] text-[#F4F4F5] md:h-dvh md:overflow-hidden">
+      {/* Main Workspace: Coin Listing on Left + Full-Height Chart on Right */}
+      <main className="flex min-h-dvh w-full flex-col gap-3 p-2.5 sm:p-3 md:h-full md:min-h-0 md:flex-row md:items-stretch">
+        <CoinSidebar
+          coins={coins}
+          coinTags={coinTags}
+          tickersBySymbol={tickersBySymbol}
+          selectedSymbol={selectedSymbol}
+          onSelectSymbol={handleSelectSymbol}
+          onAddCoin={handleAddCoin}
+          onRemoveCoin={handleRemoveCoin}
+          onSetCoinTag={handleSetCoinTag}
+          onReorderCoins={handleReorderCoins}
+          onOpenAlertManager={handleOpenAlertManager}
+          activeAlertsCount={activeAlertsCount}
+          alertFlashSymbols={alertFlashSymbols}
+          alertUnreadSymbols={alertUnreadSymbols}
+          currency={currency}
+          usdBrl={usdBrl}
+          menuSort={menuSort}
+          onMenuSortChange={handleMenuSortChange}
+        />
 
-          <CoinSidebar
-            coins={coins}
-            coinTags={coinTags}
-            tickersBySymbol={tickersBySymbol}
-            selectedSymbol={selectedSymbol}
-            onSelectSymbol={handleSelectSymbol}
-            onAddCoin={handleAddCoin}
-            onRemoveCoin={handleRemoveCoin}
-            onSetCoinTag={handleSetCoinTag}
-            onReorderCoins={handleReorderCoins}
-            onOpenAlertManager={handleOpenAlertManager}
-            activeAlertsCount={activeAlertsCount}
-            alertFlashSymbols={alertFlashSymbols}
-            alertUnreadSymbols={alertUnreadSymbols}
+        <div className="flex min-h-[60dvh] w-full min-w-0 flex-1 flex-col md:h-full md:min-h-0">
+          <DailyCandlestickChart
+            coin={selectedCoin}
+            ticker={tickersBySymbol[selectedSymbol]}
+            candles={candles}
+            loading={candlesLoading}
+            loadingHistory={loadingHistory}
+            hasMoreHistory={hasMoreHistory}
+            error={candlesError}
+            interval={interval}
+            onIntervalChange={handleIntervalChange}
             currency={currency}
+            onCurrencyChange={handleCurrencyChange}
             usdBrl={usdBrl}
-            menuSort={menuSort}
-            onMenuSortChange={handleMenuSortChange}
+            onRetry={() => void fetchCandles(selectedSymbol, interval)}
+            onLoadMoreHistory={() => void loadOlderHistory()}
+            isLiveConnected={isLiveConnected}
+            indicators={indicators}
+            onIndicatorsChange={handleIndicatorsChange}
+            drawingsByKey={drawingsByKey}
+            onDrawingsByKeyChange={handleDrawingsByKeyChange}
+            activeAlertsCount={activeAlertsCount}
+            onOpenAlerts={() => handleOpenAlertManager(selectedSymbol)}
           />
         </div>
       </main>

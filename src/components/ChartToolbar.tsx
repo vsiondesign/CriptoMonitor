@@ -141,7 +141,7 @@ export function ChartToolbar({
     <div
       role="toolbar"
       aria-label="Ferramentas de desenho e indicadores"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-[#27272A] py-2.5"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#27272A] py-2"
     >
       {/* Drawing Tools (Icons only with hover name tag) */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -234,7 +234,7 @@ export function ChartToolbar({
             <div
               role="menu"
               aria-label="Selecionar indicadores técnicos"
-              className="absolute right-0 z-30 mt-1.5 w-72 rounded border border-[#27272A] bg-[#18181B] p-1.5 shadow-xl"
+              className="absolute right-0 z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded border border-[#27272A] bg-[#18181B] p-1.5 shadow-xl"
             >
               <div className="px-2 py-1 text-[10px] font-medium tracking-wide text-[#71717A] uppercase">
                 Indicadores no gráfico

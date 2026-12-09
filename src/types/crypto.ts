@@ -126,7 +126,7 @@ export interface AppConfig {
   selectedSymbol: CoinSymbol;
   interval: CandleInterval;
   currency: CurrencyCode;
-  chartHeight: number;
+  chartHeight?: number;
   indicators: IndicatorSettings;
   drawingsByKey: Record<string, ChartDrawing[]>;
   menuSort: UsdtMenuSort;

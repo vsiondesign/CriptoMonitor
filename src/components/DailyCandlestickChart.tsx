@@ -43,8 +43,6 @@ interface DailyCandlestickChartProps {
   onRetry: () => void;
   onLoadMoreHistory: () => void;
   isLiveConnected: boolean;
-  chartHeight: number;
-  onChartHeightChange: React.Dispatch<React.SetStateAction<number>>;
   indicators: IndicatorSettings;
   onIndicatorsChange: React.Dispatch<React.SetStateAction<IndicatorSettings>>;
   drawingsByKey: Record<string, ChartDrawing[]>;
@@ -56,8 +54,6 @@ interface DailyCandlestickChartProps {
 const DEFAULT_VISIBLE_COUNT = 60;
 const MAX_VISIBLE_COUNT = 3500;
 const DEFAULT_RIGHT_PADDING = 1.5;
-const DEFAULT_CHART_HEIGHT = 640;
-const MIN_CHART_HEIGHT = 200;
 
 const INTERVAL_SECONDS: Record<CandleInterval, number> = {
   '15m': 900,
@@ -104,8 +100,6 @@ export function DailyCandlestickChart({
   usdBrl,
   onRetry,
   onLoadMoreHistory,
-  chartHeight,
-  onChartHeightChange: setChartHeight,
   indicators,
   onIndicatorsChange: setIndicators,
   drawingsByKey,
@@ -116,8 +110,12 @@ export function DailyCandlestickChart({
   const clipId = useId();
   const oscClipId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isResizingHeight, setIsResizingHeight] = useState<boolean>(false);
-  const [chartWidth, setChartWidth] = useState<number>(960);
+  const [chartSize, setChartSize] = useState<{ width: number; height: number }>({
+    width: 960,
+    height: 600,
+  });
+  const chartWidth = chartSize.width;
+  const chartHeight = chartSize.height;
   const [hoveredSeriesIndex, setHoveredSeriesIndex] = useState<number | null>(null);
   const [pointerPos, setPointerPos] = useState<{ x: number; y: number } | null>(null);
 
@@ -165,12 +163,6 @@ export function DailyCandlestickChart({
     startIdxFloats: number[];
   } | null>(null);
 
-  const heightResizeRef = useRef<{
-    pointerId: number;
-    startY: number;
-    startHeight: number;
-  } | null>(null);
-
   const isBrlQuoted = coin.quoteCurrency === 'BRL';
   const effectiveCurrency: CurrencyCode = isBrlQuoted ? 'BRL' : currency;
   const effectiveUsdBrl = isBrlQuoted ? 1 : usdBrl;
@@ -185,15 +177,25 @@ export function DailyCandlestickChart({
 
     const update = () => {
       const rect = el.getBoundingClientRect();
-      if (rect.width > 0) {
-        setChartWidth(Math.floor(rect.width));
+      const nextWidth = Math.floor(rect.width);
+      const nextHeight = Math.floor(rect.height);
+      if (nextWidth > 0 && nextHeight > 0) {
+        setChartSize((prev) =>
+          prev.width === nextWidth && prev.height === nextHeight
+            ? prev
+            : { width: nextWidth, height: nextHeight },
+        );
       }
     };
 
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
-    return () => observer.disconnect();
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
   }, []);
 
   // Merge live ticker price once for all indicators
@@ -230,16 +232,22 @@ export function DailyCandlestickChart({
   const viewStart = viewEnd - visibleCount;
 
   // Chart geometry (reserves lower oscillator pane when Stochastic RSI is active)
-  const pad = { top: 18, right: 92, bottom: 28, left: 12 };
-  const oscGap = indicators.stochRsi ? 16 : 0;
+  const pad = {
+    top: 16,
+    right: chartWidth < 520 ? 74 : 92,
+    bottom: 26,
+    left: chartWidth < 520 ? 8 : 12,
+  };
+  const availHeight = Math.max(120, chartHeight - pad.top - pad.bottom);
+  const oscGap = indicators.stochRsi ? 14 : 0;
   const oscHeight = indicators.stochRsi
-    ? Math.max(76, Math.min(132, Math.round(chartHeight * 0.22)))
+    ? Math.max(
+        48,
+        Math.min(132, Math.round(availHeight * 0.24), Math.max(48, availHeight - 100 - oscGap)),
+      )
     : 0;
   const plotWidth = Math.max(120, chartWidth - pad.left - pad.right);
-  const plotHeight = Math.max(
-    110,
-    chartHeight - pad.top - pad.bottom - oscHeight - oscGap,
-  );
+  const plotHeight = Math.max(80, availHeight - oscHeight - oscGap);
   const oscTop = pad.top + plotHeight + oscGap;
   const gridBottom = indicators.stochRsi ? oscTop + oscHeight : pad.top + plotHeight;
   const stepWidth = plotWidth / Math.max(0.5, visibleCount);
@@ -942,32 +950,6 @@ export function DailyCandlestickChart({
     setPointerPos(null);
   };
 
-  const handleHeightResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.preventDefault();
-    safeSetPointerCapture(e.currentTarget, e.pointerId);
-    heightResizeRef.current = {
-      pointerId: e.pointerId,
-      startY: e.clientY,
-      startHeight: chartHeight,
-    };
-    setIsResizingHeight(true);
-  };
-
-  const handleHeightResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!heightResizeRef.current || heightResizeRef.current.pointerId !== e.pointerId) return;
-    const dy = e.clientY - heightResizeRef.current.startY;
-    const nextHeight = Math.max(MIN_CHART_HEIGHT, Math.round(heightResizeRef.current.startHeight + dy));
-    setChartHeight(nextHeight);
-  };
-
-  const handleHeightResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!heightResizeRef.current || heightResizeRef.current.pointerId !== e.pointerId) return;
-    safeReleasePointerCapture(e.currentTarget, e.pointerId);
-    heightResizeRef.current = null;
-    setIsResizingHeight(false);
-  };
-
   const cursorAnchor = useMemo(
     () => (pointerPos ? screenToAnchor(pointerPos.x, pointerPos.y) : null),
     [pointerPos, screenToAnchor],
@@ -988,7 +970,7 @@ export function DailyCandlestickChart({
   return (
     <section
       aria-label={`Gráfico de velas de ${coin.name}`}
-      className="flex h-full flex-col rounded-md border border-[#27272A] bg-[#18181B] px-5 pt-2.5 pb-5 sm:px-6 sm:pt-3 sm:pb-6"
+      className="flex h-full min-h-0 w-full flex-col rounded-md border border-[#27272A] bg-[#18181B] px-3 pt-2 pb-2.5 sm:px-4 sm:pt-2.5 sm:pb-3"
     >
       {/* Drawing Tools, Indicators, Currency & Period Toolbar */}
       <ChartToolbar
@@ -1017,7 +999,7 @@ export function DailyCandlestickChart({
       {/* Free-Form 2D Pan & Zoom Canvas + Drawings */}
       <div
         ref={containerRef}
-        className={`relative mt-2 w-full select-none touch-none ${
+        className={`relative mt-2 min-h-[320px] w-full flex-1 overflow-hidden select-none touch-none md:min-h-0 ${
           dragMode === 'y-zoom'
             ? 'cursor-ns-resize'
             : dragMode === 'anchor' || dragMode === 'drawing'
@@ -1053,7 +1035,7 @@ export function DailyCandlestickChart({
           </div>
         )}
         {loading && fullSeries.length === 0 ? (
-          <div className="flex min-h-[380px] w-full flex-col justify-between py-4">
+          <div className="flex h-full w-full flex-col justify-between py-4">
             {[0, 1, 2, 3, 4].map((row) => (
               <div key={row} className="flex items-center gap-4">
                 <div className="h-px flex-1 bg-[#27272A]" />
@@ -1062,7 +1044,7 @@ export function DailyCandlestickChart({
             ))}
           </div>
         ) : error && fullSeries.length === 0 ? (
-          <div className="flex min-h-[380px] w-full flex-col items-center justify-center gap-3 text-center">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
             <p className="text-sm text-[#A1A1AA]">{error}</p>
             <button
               type="button"
@@ -1077,7 +1059,7 @@ export function DailyCandlestickChart({
           <svg
             width={chartWidth}
             height={chartHeight}
-            className="block overflow-visible"
+            className="absolute inset-0 block"
             role="img"
             aria-label={`Velas de ${intervalLabel} para ${coin.symbol}`}
           >
@@ -1452,7 +1434,7 @@ export function DailyCandlestickChart({
                 <rect
                   x={pad.left + plotWidth + 4}
                   y={livePriceYRaw - 10}
-                  width={Math.max(80, pad.right - 6)}
+                  width={Math.max(66, pad.right - 6)}
                   height={20}
                   rx={2}
                   fill="#2563EB"
@@ -1476,7 +1458,7 @@ export function DailyCandlestickChart({
                 <rect
                   x={pad.left + plotWidth + 4}
                   y={pointerPos.y - 10}
-                  width={Math.max(80, pad.right - 6)}
+                  width={Math.max(66, pad.right - 6)}
                   height={20}
                   rx={2}
                   fill="#27272A"
@@ -1512,33 +1494,6 @@ export function DailyCandlestickChart({
             />
           </svg>
         )}
-      </div>
-
-      {/* Bottom Unlimited Vertical Resize Bar */}
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Redimensionar altura do gráfico"
-        onPointerDown={handleHeightResizePointerDown}
-        onPointerMove={handleHeightResizePointerMove}
-        onPointerUp={handleHeightResizePointerUp}
-        onPointerCancel={handleHeightResizePointerUp}
-        onDoubleClick={() => setChartHeight(DEFAULT_CHART_HEIGHT)}
-        title="Arraste para cima ou para baixo para ajustar a altura livremente (duplo clique restaura)"
-        className={`group mt-2 flex cursor-ns-resize select-none touch-none items-center justify-center border-t pt-3 pb-1 transition-colors duration-150 ${
-          isResizingHeight
-            ? 'border-[#3B82F6]'
-            : 'border-[#27272A] hover:border-[#3B82F6]/60'
-        }`}
-      >
-        <div
-          className={`h-1 w-14 rounded-sm transition-colors duration-150 ${
-            isResizingHeight
-              ? 'bg-[#3B82F6]'
-              : 'bg-[#27272A] group-hover:bg-[#3B82F6]/70'
-          }`}
-          aria-hidden="true"
-        />
       </div>
     </section>
   );

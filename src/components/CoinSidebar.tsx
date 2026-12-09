@@ -141,7 +141,7 @@ function CoinSidebarItem({
         aria-pressed={selected}
         aria-label={`${coin.name} (${coin.symbol})`}
         title={`${coin.name} — arraste para reordenar ou clique com o botão direito`}
-        className={`relative grid w-full select-none grid-cols-[84px_minmax(0,1fr)_60px] items-center justify-items-start gap-2 overflow-hidden rounded border py-1.5 pr-2.5 pl-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
+        className={`relative grid w-full select-none grid-cols-[78px_minmax(0,1fr)_56px] xl:grid-cols-[84px_minmax(0,1fr)_60px] items-center justify-items-start gap-2 overflow-hidden rounded border py-1.5 pr-2.5 pl-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
           isDragging
             ? 'scale-[1.06] cursor-grabbing border-[#3B82F6] bg-[#23232B] shadow-xl shadow-black/50'
             : isAlertFlashing
@@ -677,10 +677,10 @@ export function CoinSidebar({
   return (
     <aside
       aria-label="Listagem de criptomoedas"
-      className="w-full shrink-0 lg:w-[292px]"
+      className="flex w-full shrink-0 flex-col md:h-full md:min-h-0 md:w-[258px] lg:w-[280px] xl:w-[292px]"
     >
       {/* Top Row: Compact Dollar Box + "+" and Alert Bell Buttons aligned on the right */}
-      <div ref={menuContainerRef} className="relative mb-1.5 flex items-stretch gap-1">
+      <div ref={menuContainerRef} className="relative mb-1.5 flex shrink-0 items-stretch gap-1">
         <div
           role="group"
           aria-label="Cotação do Dólar"
@@ -808,7 +808,7 @@ export function CoinSidebar({
           <div
             role="dialog"
             aria-label="Moedas disponíveis na Binance (USDT)"
-            className="absolute top-full right-0 z-40 mt-1.5 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col rounded-md border border-[#27272A] bg-[#18181B] shadow-2xl sm:w-[376px]"
+            className="absolute top-full left-0 z-40 mt-1.5 flex w-[340px] max-w-[calc(100vw-1.5rem)] flex-col rounded-md border border-[#27272A] bg-[#18181B] shadow-2xl sm:w-[376px]"
           >
             {/* Search & Refresh bar */}
             <div className="flex items-center gap-1.5 border-b border-[#27272A] p-2">
@@ -898,7 +898,10 @@ export function CoinSidebar({
             </div>
 
             {/* Pairs List */}
-            <div ref={listScrollRef} className="max-h-[360px] overflow-y-auto p-1.5">
+            <div
+              ref={listScrollRef}
+              className="max-h-[min(360px,calc(100dvh-11rem))] overflow-y-auto p-1.5"
+            >
               {loadingPairs && pairs.length === 0 ? (
                 <div className="flex flex-col gap-1.5 p-2">
                   {[0, 1, 2, 3, 4].map((row) => (
@@ -1000,43 +1003,45 @@ export function CoinSidebar({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">
-        {coins.map((coin, index) => (
-          <CoinSidebarItem
-            key={coin.symbol}
-            index={index}
-            coin={coin}
-            ticker={tickersBySymbol[coin.symbol]}
-            selected={selectedSymbol === coin.symbol}
-            isAlertFlashing={Boolean(alertFlashSymbols[coin.symbol])}
-            hasAlertUnread={Boolean(alertUnreadSymbols[coin.symbol])}
-            tagColor={coinTags[coin.symbol]}
-            isPressed={pressedSymbol === coin.symbol}
-            isDragging={draggingSymbol === coin.symbol}
-            isAnyDragging={draggingSymbol !== null}
-            contextMenu={
-              contextMenu?.symbol === coin.symbol ? contextMenu : null
-            }
-            canRemove={coins.length > 1}
-            currency={currency}
-            usdBrl={usdBrl}
-            slotRef={(el) => {
-              slotRefs.current[coin.symbol] = el;
-            }}
-            contextMenuRef={(el) => {
-              if (contextMenuSymbol === coin.symbol) {
-                contextMenuRef.current = el;
+      <div className="max-h-[34dvh] overflow-y-auto px-0.5 py-0.5 md:min-h-0 md:max-h-none md:flex-1">
+        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 md:grid-cols-1">
+          {coins.map((coin, index) => (
+            <CoinSidebarItem
+              key={coin.symbol}
+              index={index}
+              coin={coin}
+              ticker={tickersBySymbol[coin.symbol]}
+              selected={selectedSymbol === coin.symbol}
+              isAlertFlashing={Boolean(alertFlashSymbols[coin.symbol])}
+              hasAlertUnread={Boolean(alertUnreadSymbols[coin.symbol])}
+              tagColor={coinTags[coin.symbol]}
+              isPressed={pressedSymbol === coin.symbol}
+              isDragging={draggingSymbol === coin.symbol}
+              isAnyDragging={draggingSymbol !== null}
+              contextMenu={
+                contextMenu?.symbol === coin.symbol ? contextMenu : null
               }
-            }}
-            onPointerDown={handleCardPointerDown}
-            onClickSelect={handleCardClickSelect}
-            onContextMenu={handleCardContextMenu}
-            onRemoveCoin={onRemoveCoin}
-            onSetCoinTag={onSetCoinTag}
-            onOpenAlertManager={onOpenAlertManager}
-            onCloseContextMenu={() => setContextMenu(null)}
-          />
-        ))}
+              canRemove={coins.length > 1}
+              currency={currency}
+              usdBrl={usdBrl}
+              slotRef={(el) => {
+                slotRefs.current[coin.symbol] = el;
+              }}
+              contextMenuRef={(el) => {
+                if (contextMenuSymbol === coin.symbol) {
+                  contextMenuRef.current = el;
+                }
+              }}
+              onPointerDown={handleCardPointerDown}
+              onClickSelect={handleCardClickSelect}
+              onContextMenu={handleCardContextMenu}
+              onRemoveCoin={onRemoveCoin}
+              onSetCoinTag={onSetCoinTag}
+              onOpenAlertManager={onOpenAlertManager}
+              onCloseContextMenu={() => setContextMenu(null)}
+            />
+          ))}
+        </div>
       </div>
     </aside>
   );

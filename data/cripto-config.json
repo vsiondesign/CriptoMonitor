@@ -11,14 +11,14 @@
       "pair": "LTC/USDT"
     },
     {
-      "symbol": "LINK",
-      "name": "LINK",
-      "pair": "LINK/USDT"
-    },
-    {
       "symbol": "ETH",
       "name": "Ethereum",
       "pair": "ETH/USDT"
+    },
+    {
+      "symbol": "LINK",
+      "name": "LINK",
+      "pair": "LINK/USDT"
     },
     {
       "symbol": "ADA",
@@ -29,31 +29,15 @@
       "symbol": "NEO",
       "name": "Neo",
       "pair": "NEO/USDT"
-    },
-    {
-      "symbol": "FIDA",
-      "name": "FIDA",
-      "pair": "FIDA/USDT"
-    },
-    {
-      "symbol": "APPB",
-      "name": "APPB",
-      "pair": "APPB/USDT"
-    },
-    {
-      "symbol": "BANANAS31",
-      "name": "BANANAS31",
-      "pair": "BANANAS31/USDT"
-    },
-    {
-      "symbol": "SAPIEN",
-      "name": "SAPIEN",
-      "pair": "SAPIEN/USDT"
     }
   ],
-  "coinTags": {},
-  "selectedSymbol": "BTC",
-  "interval": "1M",
+  "coinTags": {
+    "BTC": "amber",
+    "LTC": "green"
+  },
+  "alerts": [],
+  "selectedSymbol": "LTC",
+  "interval": "1h",
   "currency": "USD",
   "chartHeight": 640,
   "indicators": {
@@ -81,5 +65,5 @@
     ]
   },
   "menuSort": "gain_desc",
-  "updatedAt": 1796813732695
+  "updatedAt": 1796830621025
 }

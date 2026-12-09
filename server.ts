@@ -471,7 +471,7 @@ async function getLatestTickers(symbols: CoinSymbol[] = DEFAULT_SYMBOLS): Promis
 
   tickerCacheByKey.set(cacheKey, {
     data: payload,
-    expiresAt: Date.now() + 1500,
+    expiresAt: Date.now() + 800,
   });
 
   return payload;
@@ -1067,6 +1067,7 @@ async function startServer() {
   let ws: WebSocket | null = null;
   let wsSubscribedKey = '';
   let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastWsMessageAt = 0;
 
   const getAllWatchedSymbols = (): CoinSymbol[] => {
     const union = new Set<string>([...DEFAULT_SYMBOLS, 'USDBRL', 'USDTBRL']);
@@ -1110,6 +1111,7 @@ async function startServer() {
   };
 
   const connectMarketWebSocket = (forceReconnect = false) => {
+    if (typeof WebSocket === 'undefined') return;
     const watched = getAllWatchedSymbols().filter((s) => s !== 'USDBRL');
     const nextKey = [...watched].sort().join(',');
 
@@ -1170,6 +1172,7 @@ async function startServer() {
                   volume24h: Number.isFinite(volume24h) ? volume24h : 0,
                   updatedAt: Date.now(),
                 });
+                lastWsMessageAt = Date.now();
                 liveSource = 'Binance WS';
               }
             }
@@ -1211,9 +1214,23 @@ async function startServer() {
     isPolling = true;
     try {
       const watched = getAllWatchedSymbols();
-      await ensureSeededTickers(watched);
-      if (watched.includes('USDBRL')) {
-        liveTickers.set('USDBRL', await fetchUsdBrlTicker());
+      const wsActive =
+        typeof WebSocket !== 'undefined' &&
+        ws !== null &&
+        ws.readyState === WebSocket.OPEN &&
+        Date.now() - lastWsMessageAt < 3000;
+
+      if (!wsActive) {
+        const fresh = await getLatestTickers(watched);
+        for (const t of fresh.tickers) {
+          liveTickers.set(t.symbol, t);
+        }
+        liveSource = fresh.source;
+      } else {
+        await ensureSeededTickers(watched);
+        if (watched.includes('USDBRL')) {
+          liveTickers.set('USDBRL', await fetchUsdBrlTicker());
+        }
       }
       const usdBrl = await getUsdBrlRate();
 
