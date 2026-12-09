@@ -1,0 +1,85 @@
+{
+  "coins": [
+    {
+      "symbol": "BTC",
+      "name": "Bitcoin",
+      "pair": "BTC/USDT"
+    },
+    {
+      "symbol": "LTC",
+      "name": "Litecoin",
+      "pair": "LTC/USDT"
+    },
+    {
+      "symbol": "LINK",
+      "name": "LINK",
+      "pair": "LINK/USDT"
+    },
+    {
+      "symbol": "ETH",
+      "name": "Ethereum",
+      "pair": "ETH/USDT"
+    },
+    {
+      "symbol": "ADA",
+      "name": "Cardano",
+      "pair": "ADA/USDT"
+    },
+    {
+      "symbol": "NEO",
+      "name": "Neo",
+      "pair": "NEO/USDT"
+    },
+    {
+      "symbol": "FIDA",
+      "name": "FIDA",
+      "pair": "FIDA/USDT"
+    },
+    {
+      "symbol": "APPB",
+      "name": "APPB",
+      "pair": "APPB/USDT"
+    },
+    {
+      "symbol": "BANANAS31",
+      "name": "BANANAS31",
+      "pair": "BANANAS31/USDT"
+    },
+    {
+      "symbol": "SAPIEN",
+      "name": "SAPIEN",
+      "pair": "SAPIEN/USDT"
+    }
+  ],
+  "coinTags": {},
+  "selectedSymbol": "BTC",
+  "interval": "1M",
+  "currency": "USD",
+  "chartHeight": 640,
+  "indicators": {
+    "bollinger": false,
+    "stochRsi": false,
+    "pivot": false,
+    "ema": false
+  },
+  "drawingsByKey": {
+    "BTC:1M": [
+      {
+        "id": "drw_1796811049392_v30f",
+        "type": "trendline",
+        "points": [
+          {
+            "time": 1569785741,
+            "price": 0
+          },
+          {
+            "time": 1896109139,
+            "price": 57125.668368767016
+          }
+        ]
+      }
+    ]
+  },
+  "menuSort": "gain_desc",
+  "updatedAt": 1796813732695
+}

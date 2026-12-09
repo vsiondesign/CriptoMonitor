@@ -1,0 +1,6 @@
+{
+  "name": "CriptoMonitor — Painel de Cotações",
+  "description": "Sistema local de visualização em tempo real de criptomoedas com gráfico de velas diário para BTC, LTC, ETH, NEO, SOL e ADA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
