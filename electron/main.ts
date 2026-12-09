@@ -11,6 +11,7 @@ function setupAutoUpdater() {
 
   autoUpdater.autoDownload = false;
   autoUpdater.allowPrerelease = true;
+  autoUpdater.channel = 'latest';
   autoUpdater.autoInstallOnAppQuit = true;
 
   autoUpdater.on('update-available', (info) => {
