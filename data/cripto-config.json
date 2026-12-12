@@ -29,6 +29,21 @@
       "symbol": "QTUM",
       "name": "QTUM",
       "pair": "QTUM/USDT"
+    },
+    {
+      "symbol": "ALGO",
+      "name": "ALGO",
+      "pair": "ALGO/USDT"
+    },
+    {
+      "symbol": "ATOM",
+      "name": "ATOM",
+      "pair": "ATOM/USDT"
+    },
+    {
+      "symbol": "AAVE",
+      "name": "AAVE",
+      "pair": "AAVE/USDT"
     }
   ],
   "coinTags": {
@@ -67,12 +82,18 @@
       "amount": 213
     }
   ],
+  "portfolioHistory": {
+    "2026-12-12": 3060.55
+  },
+  "hidePortfolioValues": false,
+  "trades": [],
+  "tradingBalanceUsd": 100,
   "selectedSymbol": "BTC",
-  "interval": "1d",
+  "interval": "1m",
   "currency": "BRL",
   "chartHeight": 640,
   "indicators": {
-    "bollinger": false,
+    "bollinger": true,
     "stochRsi": false,
     "pivot": false,
     "ema": false
@@ -130,5 +151,5 @@
     ]
   },
   "menuSort": "alpha",
-  "updatedAt": 1796845111691
+  "updatedAt": 1797043108271
 }

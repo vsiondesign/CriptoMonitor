@@ -126,13 +126,30 @@ export interface PortfolioEntry {
   amount: number;
 }
 
+export type TradingStatus = 'em_execucao' | 'concluido';
+
+export interface TradingEntry {
+  id: string;
+  symbol: CoinSymbol;
+  entryPrice: number;
+  exitPrice: number | null;
+  targetGainPct: number;
+  allocatedUsd?: number;
+  isBot?: boolean;
+  status: TradingStatus;
+  createdAt: string;
+}
+
 export interface AppConfig {
   coins: CoinMeta[];
   coinTags: Record<string, TagColorId>;
   alerts: PriceAlert[];
   alertUnreadSymbols?: Record<string, boolean>;
   portfolio?: PortfolioEntry[];
+  portfolioHistory?: Record<string, number>;
   hidePortfolioValues?: boolean;
+  trades?: TradingEntry[];
+  tradingBalanceUsd?: number;
   selectedSymbol: CoinSymbol;
   interval: CandleInterval;
   currency: CurrencyCode;

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, RotateCcw, X } from 'lucide-react';
+import { Bell, RotateCcw, Settings, X } from 'lucide-react';
+import pkg from '../package.json';
 import { AlertManagerModal } from './components/AlertManagerModal.tsx';
 import { CoinSidebar } from './components/CoinSidebar.tsx';
 import { DailyCandlestickChart } from './components/DailyCandlestickChart.tsx';
 import { PortfolioManagerModal } from './components/PortfolioManagerModal.tsx';
+import { PortfolioPanel } from './components/PortfolioPanel.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
+import { TradingPanel, type BotAnalysisSnapshot } from './components/TradingPanel.tsx';
 import type { ChartDrawing, IndicatorSettings } from './types/chartTools.ts';
 import {
   CANDLE_INTERVALS,
@@ -24,10 +27,12 @@ import {
   type TagColorId,
   type TickerItem,
   type TickerStreamPayload,
+  type TradingEntry,
   type UsdtMenuSort,
 } from './types/crypto.ts';
 import { bindAudioUnlockOnce, playAlertSound } from './utils/alertSound.ts';
 import { formatPrice } from './utils/format.ts';
+import { computeIndicators } from './utils/indicators.ts';
 
 const DEFAULT_INDICATORS: IndicatorSettings = {
   bollinger: true,
@@ -299,6 +304,43 @@ function readStoredPortfolio(): PortfolioEntry[] {
   }
 }
 
+function readStoredPortfolioHistory(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem('cripto_portfolio_history_v1');
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const next: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        next[k] = v;
+      }
+    }
+    return next;
+  } catch {
+    return {};
+  }
+}
+
+function readStoredTrades(): TradingEntry[] {
+  try {
+    const raw = localStorage.getItem('cripto_trades_v1');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (t): t is TradingEntry =>
+        Boolean(t) &&
+        typeof t === 'object' &&
+        typeof (t as TradingEntry).id === 'string' &&
+        typeof (t as TradingEntry).symbol === 'string' &&
+        typeof (t as TradingEntry).entryPrice === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
 function serializeConfigFields(cfg: Omit<AppConfig, 'updatedAt'>): string {
   return JSON.stringify(cfg);
 }
@@ -309,6 +351,12 @@ export default function App() {
   const [alerts, setAlerts] = useState<PriceAlert[]>(readStoredAlerts);
   const [alertModalSymbol, setAlertModalSymbol] = useState<CoinSymbol | null>(null);
   const [portfolio, setPortfolio] = useState<PortfolioEntry[]>(readStoredPortfolio);
+  const [portfolioCandlesBySymbol, setPortfolioCandlesBySymbol] = useState<
+    Record<string, CandlePoint[]>
+  >({});
+  const [portfolioHistory, setPortfolioHistory] = useState<Record<string, number>>(
+    readStoredPortfolioHistory,
+  );
   const [hidePortfolioValues, setHidePortfolioValues] = useState<boolean>(() => {
     try {
       return localStorage.getItem('cripto_hide_portfolio_v1') === 'true';
@@ -318,6 +366,23 @@ export default function App() {
   });
   const [portfolioModalOpen, setPortfolioModalOpen] = useState<boolean>(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
+  const [trades, setTrades] = useState<TradingEntry[]>(readStoredTrades);
+  const [tradingBalanceUsd, setTradingBalanceUsd] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('cripto_trading_balance_v1'));
+      return Number.isFinite(saved) && saved >= 0 ? saved : 100;
+    } catch {
+      return 100;
+    }
+  });
+  const [activeTab, setActiveTab] = useState<'monitor' | 'portfolio' | 'trading'>('monitor');
+  const [botEnabled, setBotEnabled] = useState(false);
+  const [botSymbol, setBotSymbol] = useState<CoinSymbol>(() => readStoredCoins()[0]?.symbol ?? 'BTC');
+  const [botAllocPct, setBotAllocPct] = useState<25 | 50 | 100>(50);
+  const [botStopLossPct, setBotStopLossPct] = useState<number>(1.5);
+  const [botStartedAt, setBotStartedAt] = useState<number | null>(null);
+  const [botAnalysis, setBotAnalysis] = useState<BotAnalysisSnapshot | null>(null);
+  const botLastActionAtRef = useRef<number>(0);
   const [firedAlerts, setFiredAlerts] = useState<PriceAlert[]>([]);
   const [alertFlashSymbols, setAlertFlashSymbols] = useState<Record<string, number>>({});
   const [alertUnreadSymbols, setAlertUnreadSymbols] = useState<Record<string, boolean>>(
@@ -370,7 +435,10 @@ export default function App() {
       alerts,
       alertUnreadSymbols,
       portfolio,
+      portfolioHistory,
       hidePortfolioValues,
+      trades,
+      tradingBalanceUsd,
       selectedSymbol,
       interval,
       currency,
@@ -384,7 +452,10 @@ export default function App() {
       alerts,
       alertUnreadSymbols,
       portfolio,
+      portfolioHistory,
       hidePortfolioValues,
+      trades,
+      tradingBalanceUsd,
       selectedSymbol,
       interval,
       currency,
@@ -402,10 +473,13 @@ export default function App() {
     for (const entry of portfolio) {
       syms.add(entry.symbol);
     }
+    for (const trade of trades) {
+      syms.add(trade.symbol);
+    }
     syms.add('USDBRL');
     syms.add('USDTBRL');
     return Array.from(syms).join(',');
-  }, [coins, portfolio]);
+  }, [coins, portfolio, trades]);
 
   const triggerServerSave = useCallback(async () => {
     if (inFlightSaveRef.current) {
@@ -487,7 +561,18 @@ export default function App() {
                 ? cfg.alertUnreadSymbols
                 : {},
             portfolio: Array.isArray(cfg.portfolio) ? cfg.portfolio : [],
+            portfolioHistory:
+              cfg.portfolioHistory && typeof cfg.portfolioHistory === 'object'
+                ? cfg.portfolioHistory
+                : {},
             hidePortfolioValues: Boolean(cfg.hidePortfolioValues),
+            trades: Array.isArray(cfg.trades) ? cfg.trades : [],
+            tradingBalanceUsd:
+              typeof cfg.tradingBalanceUsd === 'number' &&
+              Number.isFinite(cfg.tradingBalanceUsd) &&
+              cfg.tradingBalanceUsd >= 0
+                ? cfg.tradingBalanceUsd
+                : 100,
             selectedSymbol: cfg.selectedSymbol ?? safeCoins[0].symbol,
             interval: cfg.interval ?? '1d',
             currency: cfg.currency === 'BRL' ? 'BRL' : 'USD',
@@ -502,7 +587,10 @@ export default function App() {
           setAlerts(hydratedSnapshot.alerts);
           setAlertUnreadSymbols(hydratedSnapshot.alertUnreadSymbols ?? {});
           setPortfolio(hydratedSnapshot.portfolio ?? []);
+          setPortfolioHistory(hydratedSnapshot.portfolioHistory ?? {});
           setHidePortfolioValues(Boolean(hydratedSnapshot.hidePortfolioValues));
+          setTrades(hydratedSnapshot.trades ?? []);
+          setTradingBalanceUsd(hydratedSnapshot.tradingBalanceUsd ?? 100);
           setSelectedSymbol(hydratedSnapshot.selectedSymbol);
           setIntervalValue(hydratedSnapshot.interval);
           setCurrency(hydratedSnapshot.currency);
@@ -610,6 +698,84 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem('cripto_portfolio_history_v1', JSON.stringify(portfolioHistory));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [portfolioHistory]);
+
+  const portfolioSymbolsKey = useMemo(
+    () => portfolio.map((p) => p.symbol).sort().join(','),
+    [portfolio],
+  );
+
+  // Pre-fetch 30-day daily candles for portfolio coins so switching to the Portfolio tab is instant
+  useEffect(() => {
+    if (!portfolioSymbolsKey) {
+      setPortfolioCandlesBySymbol({});
+      return;
+    }
+    const symbols = portfolioSymbolsKey.split(',').filter(Boolean);
+    let cancelled = false;
+
+    void Promise.all(
+      symbols.map(async (sym) => {
+        try {
+          const res = await fetch(`/api/candles/${encodeURIComponent(sym)}?interval=1d&limit=31`);
+          if (!res.ok) return [sym, [] as CandlePoint[]] as const;
+          const data = (await res.json()) as CandlesResponse;
+          return [sym, Array.isArray(data.candles) ? data.candles : ([] as CandlePoint[])] as const;
+        } catch {
+          return [sym, [] as CandlePoint[]] as const;
+        }
+      }),
+    ).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, CandlePoint[]> = {};
+      for (const [sym, list] of results) {
+        next[sym] = list;
+      }
+      setPortfolioCandlesBySymbol(next);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [portfolioSymbolsKey]);
+
+  // Record today's portfolio total USD snapshot for 1-day comparison
+  useEffect(() => {
+    if (portfolio.length === 0) return;
+    let total = 0;
+    let hasAnyPrice = false;
+    for (const entry of portfolio) {
+      const price = tickersBySymbol[entry.symbol]?.price ?? 0;
+      if (price > 0) {
+        hasAnyPrice = true;
+        total += entry.amount * price;
+      }
+    }
+    if (!hasAnyPrice || total <= 0) return;
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    setPortfolioHistory((prev) => {
+      const existing = prev[todayKey];
+      if (existing !== undefined && Math.abs(existing - total) < 0.01) {
+        return prev;
+      }
+      const next: Record<string, number> = { ...prev, [todayKey]: Number(total.toFixed(2)) };
+      const keys = Object.keys(next).sort();
+      if (keys.length > 90) {
+        for (const oldKey of keys.slice(0, keys.length - 90)) {
+          delete next[oldKey];
+        }
+      }
+      return next;
+    });
+  }, [portfolio, tickersBySymbol]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem('cripto_hide_portfolio_v1', String(hidePortfolioValues));
     } catch {
       // Ignore storage quota errors
@@ -618,11 +784,31 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem('cripto_trades_v1', JSON.stringify(trades));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [trades]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cripto_trading_balance_v1', String(tradingBalanceUsd));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [tradingBalanceUsd]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem('cripto_alert_unread_v1', JSON.stringify(alertUnreadSymbols));
     } catch {
       // Ignore storage quota errors
     }
   }, [alertUnreadSymbols]);
+
+  useEffect(() => {
+    document.title = `CriptoMonitor v${pkg.version} — Painel de Cotações em Tempo Real`;
+  }, []);
 
   useEffect(() => bindAudioUnlockOnce(), []);
 
@@ -1184,6 +1370,170 @@ export default function App() {
     setPortfolio((prev) => prev.filter((p) => p.symbol !== symbol));
   }, []);
 
+  const handleAddTrade = useCallback((input: Omit<TradingEntry, 'id'>) => {
+    userModifiedRef.current = true;
+    const id =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `trade-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setTrades((prev) => [{ id, ...input }, ...prev]);
+  }, []);
+
+  const handleUpdateTrade = useCallback((updated: TradingEntry) => {
+    userModifiedRef.current = true;
+    setTrades((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  }, []);
+
+  const handleDeleteTrade = useCallback((id: string) => {
+    userModifiedRef.current = true;
+    setTrades((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Trading Bot: 5m market analysis loop (persists across tab switches)
+  useEffect(() => {
+    if (!botEnabled) return;
+    let cancelled = false;
+
+    const analyzeMarket = async () => {
+      try {
+        const res = await fetch(`/api/candles/${encodeURIComponent(botSymbol)}?interval=5m&limit=60`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as CandlesResponse;
+        const candlesList: CandlePoint[] = Array.isArray(data.candles) ? data.candles : [];
+        if (candlesList.length < 22 || cancelled) return;
+
+        const livePrice = tickersBySymbol[botSymbol]?.price ?? candlesList[candlesList.length - 1].close;
+        const enriched = computeIndicators(candlesList);
+        const last = enriched[enriched.length - 1];
+        const prev = enriched[enriched.length - 2];
+
+        const rsiK = last.stochRsi?.k ?? null;
+        const rsiD = last.stochRsi?.d ?? null;
+        const prevK = prev?.stochRsi?.k ?? null;
+        const ema20 = last.ema ?? null;
+        const bbLower = last.bb?.lower ?? null;
+        const bbMiddle = last.bb?.middle ?? null;
+        const bbUpper = last.bb?.upper ?? null;
+
+        const bandSpreadPct =
+          bbUpper && bbLower && bbMiddle && bbMiddle > 0
+            ? ((bbUpper - bbLower) / bbMiddle) * 100
+            : 2.0;
+        const targetPct = Number(Math.max(0.8, Math.min(2.5, bandSpreadPct * 0.45)).toFixed(2));
+
+        let signal: 'buy' | 'wait' = 'wait';
+        let reason = 'Aguardando ponto ideal de entrada...';
+
+        const oversoldBounce =
+          rsiK !== null &&
+          rsiK < 28 &&
+          bbLower !== null &&
+          livePrice <= bbLower * 1.006;
+
+        const momentumBreakout =
+          rsiK !== null &&
+          rsiD !== null &&
+          rsiK > rsiD &&
+          rsiK >= 28 &&
+          rsiK <= 55 &&
+          ema20 !== null &&
+          livePrice > ema20 &&
+          (bbUpper === null || livePrice < bbUpper * 0.995);
+
+        if (oversoldBounce) {
+          signal = 'buy';
+          reason = 'Sobre-venda (Stoch RSI) + suporte na Banda Inferior';
+        } else if (momentumBreakout) {
+          signal = 'buy';
+          reason = 'Momentum de alta acima da EMA 20';
+        }
+
+        if (!cancelled) {
+          setBotAnalysis({
+            rsiK,
+            rsiD,
+            ema20,
+            bbLower,
+            bbUpper,
+            targetPct,
+            signal,
+            reason,
+            updatedAt: Date.now(),
+          });
+        }
+
+        const hasOpenBotTrade = trades.some(
+          (t) => t.isBot && t.status === 'em_execucao',
+        );
+        const now = Date.now();
+        if (
+          signal === 'buy' &&
+          !hasOpenBotTrade &&
+          tradingBalanceUsd >= 5 &&
+          now - botLastActionAtRef.current > 10000
+        ) {
+          const allocatedUsd = Number(
+            Math.min(tradingBalanceUsd, Math.max(5, (tradingBalanceUsd * botAllocPct) / 100)).toFixed(2),
+          );
+          botLastActionAtRef.current = now;
+          userModifiedRef.current = true;
+          setTradingBalanceUsd((prev) => Math.max(0, Number((prev - allocatedUsd).toFixed(2))));
+          handleAddTrade({
+            symbol: botSymbol,
+            entryPrice: livePrice,
+            exitPrice: null,
+            targetGainPct: targetPct,
+            allocatedUsd,
+            isBot: true,
+            status: 'em_execucao',
+            createdAt: new Date().toISOString(),
+          });
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    void analyzeMarket();
+    const timer = window.setInterval(() => {
+      void analyzeMarket();
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [botEnabled, botSymbol, botAllocPct, trades, tradingBalanceUsd, tickersBySymbol, handleAddTrade]);
+
+  // Trading Bot: 0.5s live Take Profit / Stop Loss monitor (persists across tab switches)
+  useEffect(() => {
+    if (!botEnabled) return;
+    const openBotTrades = trades.filter(
+      (t) => t.isBot && t.status === 'em_execucao' && t.exitPrice === null,
+    );
+    if (openBotTrades.length === 0) return;
+
+    for (const trade of openBotTrades) {
+      const livePrice = tickersBySymbol[trade.symbol]?.price;
+      if (!livePrice || livePrice <= 0 || trade.entryPrice <= 0) continue;
+      const gainPct = ((livePrice - trade.entryPrice) / trade.entryPrice) * 100;
+
+      if (gainPct >= trade.targetGainPct || gainPct <= -botStopLossPct) {
+        const allocated = trade.allocatedUsd ?? 0;
+        const returnedUsd = allocated * (1 + gainPct / 100);
+        if (allocated > 0) {
+          userModifiedRef.current = true;
+          setTradingBalanceUsd((prev) => Math.max(0, Number((prev + returnedUsd).toFixed(2))));
+        }
+        handleUpdateTrade({
+          ...trade,
+          exitPrice: livePrice,
+          status: 'concluido',
+        });
+      }
+    }
+  }, [botEnabled, trades, tickersBySymbol, botStopLossPct, handleUpdateTrade]);
+
   const handleRestoreBackup = useCallback(async (rawConfig: unknown): Promise<boolean> => {
     if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
       return false;
@@ -1220,7 +1570,18 @@ export default function App() {
             ? cfg.alertUnreadSymbols
             : {},
         portfolio: Array.isArray(cfg.portfolio) ? cfg.portfolio : [],
+        portfolioHistory:
+          cfg.portfolioHistory && typeof cfg.portfolioHistory === 'object'
+            ? cfg.portfolioHistory
+            : {},
         hidePortfolioValues: Boolean(cfg.hidePortfolioValues),
+        trades: Array.isArray(cfg.trades) ? cfg.trades : [],
+        tradingBalanceUsd:
+          typeof cfg.tradingBalanceUsd === 'number' &&
+          Number.isFinite(cfg.tradingBalanceUsd) &&
+          cfg.tradingBalanceUsd >= 0
+            ? cfg.tradingBalanceUsd
+            : 100,
         selectedSymbol: cfg.selectedSymbol ?? safeCoins[0].symbol,
         interval: cfg.interval ?? '1d',
         currency: cfg.currency === 'BRL' ? 'BRL' : 'USD',
@@ -1237,7 +1598,10 @@ export default function App() {
       setAlerts(restoredSnapshot.alerts);
       setAlertUnreadSymbols(restoredSnapshot.alertUnreadSymbols ?? {});
       setPortfolio(restoredSnapshot.portfolio ?? []);
+      setPortfolioHistory(restoredSnapshot.portfolioHistory ?? {});
       setHidePortfolioValues(Boolean(restoredSnapshot.hidePortfolioValues));
+      setTrades(restoredSnapshot.trades ?? []);
+      setTradingBalanceUsd(restoredSnapshot.tradingBalanceUsd ?? 100);
       setSelectedSymbol(restoredSnapshot.selectedSymbol);
       setIntervalValue(restoredSnapshot.interval);
       setCurrency(restoredSnapshot.currency);
@@ -1256,62 +1620,185 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-dvh w-full bg-[#111113] text-[#F4F4F5] md:h-dvh md:overflow-hidden">
-      {/* Main Workspace: Coin Listing on Left + Full-Height Chart on Right */}
-      <main className="flex min-h-dvh w-full flex-col gap-3 p-2.5 sm:p-3 md:h-full md:min-h-0 md:flex-row md:items-stretch">
-        <CoinSidebar
-          coins={coins}
-          coinTags={coinTags}
-          tickersBySymbol={tickersBySymbol}
-          selectedSymbol={selectedSymbol}
-          onSelectSymbol={handleSelectSymbol}
-          onAddCoin={handleAddCoin}
-          onRemoveCoin={handleRemoveCoin}
-          onSetCoinTag={handleSetCoinTag}
-          onReorderCoins={handleReorderCoins}
-          onOpenAlertManager={handleOpenAlertManager}
-          onOpenSettings={() => setSettingsModalOpen(true)}
-          portfolio={portfolio}
-          hidePortfolioValues={hidePortfolioValues}
-          onToggleHidePortfolioValues={() => {
-            userModifiedRef.current = true;
-            setHidePortfolioValues((prev) => !prev);
-          }}
-          onOpenPortfolioManager={() => setPortfolioModalOpen(true)}
-          activeAlertsCount={activeAlertsCount}
-          alertFlashSymbols={alertFlashSymbols}
-          alertUnreadSymbols={alertUnreadSymbols}
-          currency={currency}
-          usdBrl={usdBrl}
-          menuSort={menuSort}
-          onMenuSortChange={handleMenuSortChange}
-        />
+    <div className="flex min-h-dvh w-full flex-col bg-[#111113] text-[#F4F4F5] md:h-dvh md:overflow-hidden">
+      {/* Top Navigation Tabs + Right Action Buttons */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#27272A] px-2.5 py-2 sm:px-3">
+        <nav
+          role="tablist"
+          aria-label="Painéis principais"
+          className="inline-flex items-center gap-1 rounded-lg border border-[#27272A] bg-[#18181B] p-1"
+        >
+          {(
+            [
+              { id: 'monitor', label: 'Monitor' },
+              { id: 'portfolio', label: 'Portfolio' },
+              { id: 'trading', label: 'Trading' },
+            ] as const
+          ).map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3B82F6] ${
+                  isActive
+                    ? 'bg-[#2563EB] text-white shadow-sm'
+                    : 'text-[#A1A1AA] hover:bg-[#202026] hover:text-[#F4F4F5]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
 
-        <div className="flex min-h-[60dvh] w-full min-w-0 flex-1 flex-col md:h-full md:min-h-0">
-          <DailyCandlestickChart
-            coin={selectedCoin}
-            ticker={tickersBySymbol[selectedSymbol]}
-            candles={candles}
-            loading={candlesLoading}
-            loadingHistory={loadingHistory}
-            hasMoreHistory={hasMoreHistory}
-            error={candlesError}
-            interval={interval}
-            onIntervalChange={handleIntervalChange}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleOpenAlertManager(selectedSymbol)}
+            aria-label={
+              activeAlertsCount > 0
+                ? `Gerenciar alertas (${activeAlertsCount} ativos)`
+                : 'Gerenciar alertas'
+            }
+            title={
+              activeAlertsCount > 0
+                ? `Gerenciar alertas (${activeAlertsCount} ativo${activeAlertsCount === 1 ? '' : 's'})`
+                : 'Gerenciar alertas'
+            }
+            className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
+              activeAlertsCount > 0
+                ? 'border-[#3B82F6]/45 bg-[#3B82F6]/12 text-[#60A5FA] hover:border-[#3B82F6]/70 hover:bg-[#3B82F6]/20'
+                : 'border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:border-[#3F3F46] hover:bg-[#202024]'
+            }`}
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {activeAlertsCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#60A5FA]"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            aria-label="Abrir configurações"
+            title="Configurações"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors duration-150 hover:border-[#3F3F46] hover:bg-[#202024] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]"
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <main className="flex min-h-0 w-full flex-1 flex-col gap-3 p-2.5 sm:p-3 md:flex-row md:items-stretch">
+        {activeTab === 'monitor' && (
+          <>
+            <CoinSidebar
+              coins={coins}
+              coinTags={coinTags}
+              tickersBySymbol={tickersBySymbol}
+              selectedSymbol={selectedSymbol}
+              onSelectSymbol={handleSelectSymbol}
+              onAddCoin={handleAddCoin}
+              onRemoveCoin={handleRemoveCoin}
+              onSetCoinTag={handleSetCoinTag}
+              onReorderCoins={handleReorderCoins}
+              onOpenAlertManager={handleOpenAlertManager}
+              alertFlashSymbols={alertFlashSymbols}
+              alertUnreadSymbols={alertUnreadSymbols}
+              currency={currency}
+              usdBrl={usdBrl}
+              menuSort={menuSort}
+              onMenuSortChange={handleMenuSortChange}
+            />
+
+            <div className="flex min-h-[60dvh] w-full min-w-0 flex-1 flex-col md:h-full md:min-h-0">
+              <DailyCandlestickChart
+                coin={selectedCoin}
+                ticker={tickersBySymbol[selectedSymbol]}
+                candles={candles}
+                loading={candlesLoading}
+                loadingHistory={loadingHistory}
+                hasMoreHistory={hasMoreHistory}
+                error={candlesError}
+                interval={interval}
+                onIntervalChange={handleIntervalChange}
+                currency={currency}
+                onCurrencyChange={handleCurrencyChange}
+                usdBrl={usdBrl}
+                onRetry={() => void fetchCandles(selectedSymbol, interval)}
+                onLoadMoreHistory={() => void loadOlderHistory()}
+                isLiveConnected={isLiveConnected}
+                indicators={indicators}
+                onIndicatorsChange={handleIndicatorsChange}
+                drawingsByKey={drawingsByKey}
+                onDrawingsByKeyChange={handleDrawingsByKeyChange}
+                activeAlertsCount={activeAlertsCount}
+                onOpenAlerts={() => handleOpenAlertManager(selectedSymbol)}
+              />
+            </div>
+          </>
+        )}
+
+        {activeTab === 'portfolio' && (
+          <PortfolioPanel
+            portfolio={portfolio}
+            portfolioHistory={portfolioHistory}
+            candlesBySymbol={portfolioCandlesBySymbol}
+            tickersBySymbol={tickersBySymbol}
             currency={currency}
             onCurrencyChange={handleCurrencyChange}
             usdBrl={usdBrl}
-            onRetry={() => void fetchCandles(selectedSymbol, interval)}
-            onLoadMoreHistory={() => void loadOlderHistory()}
-            isLiveConnected={isLiveConnected}
-            indicators={indicators}
-            onIndicatorsChange={handleIndicatorsChange}
-            drawingsByKey={drawingsByKey}
-            onDrawingsByKeyChange={handleDrawingsByKeyChange}
-            activeAlertsCount={activeAlertsCount}
-            onOpenAlerts={() => handleOpenAlertManager(selectedSymbol)}
+            hidePortfolioValues={hidePortfolioValues}
+            onToggleHidePortfolioValues={() => {
+              userModifiedRef.current = true;
+              setHidePortfolioValues((prev) => !prev);
+            }}
+            onOpenPortfolioManager={() => setPortfolioModalOpen(true)}
           />
-        </div>
+        )}
+
+        {activeTab === 'trading' && (
+          <TradingPanel
+            coins={coins}
+            trades={trades}
+            tradingBalanceUsd={tradingBalanceUsd}
+            onUpdateTradingBalance={(nextUsd) => {
+              userModifiedRef.current = true;
+              setTradingBalanceUsd(nextUsd);
+            }}
+            tickersBySymbol={tickersBySymbol}
+            currency={currency}
+            onCurrencyChange={handleCurrencyChange}
+            usdBrl={usdBrl}
+            onAddTrade={handleAddTrade}
+            onUpdateTrade={handleUpdateTrade}
+            onDeleteTrade={handleDeleteTrade}
+            botEnabled={botEnabled}
+            onToggleBot={() =>
+              setBotEnabled((prev) => {
+                const next = !prev;
+                setBotStartedAt(next ? Date.now() : null);
+                return next;
+              })
+            }
+            botStartedAt={botStartedAt}
+            botSymbol={botSymbol}
+            onBotSymbolChange={setBotSymbol}
+            botAllocPct={botAllocPct}
+            onBotAllocPctChange={setBotAllocPct}
+            botStopLossPct={botStopLossPct}
+            onBotStopLossPctChange={setBotStopLossPct}
+            botAnalysis={botAnalysis}
+          />
+        )}
       </main>
 
       <AlertManagerModal

@@ -17,6 +17,7 @@ import {
   type TagColorId,
   type TickerItem,
   type TickerStreamPayload,
+  type TradingEntry,
   type UsdtMenuSort,
 } from './src/types/crypto.ts';
 
@@ -760,7 +761,10 @@ function getDefaultConfig(): AppConfig {
     alerts: [],
     alertUnreadSymbols: {},
     portfolio: [],
+    portfolioHistory: {},
     hidePortfolioValues: false,
+    trades: [],
+    tradingBalanceUsd: 100,
     selectedSymbol: defaultCoins[0].symbol,
     interval: '1d',
     currency: 'USD',
@@ -988,7 +992,66 @@ function sanitizeConfig(raw: unknown): AppConfig {
     }
   }
 
+  const portfolioHistory: Record<string, number> = {};
+  if (src.portfolioHistory && typeof src.portfolioHistory === 'object' && !Array.isArray(src.portfolioHistory)) {
+    const entries = Object.entries(src.portfolioHistory as Record<string, unknown>)
+      .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-90);
+    for (const [k, v] of entries) {
+      portfolioHistory[k] = Number(v);
+    }
+  }
+
   const hidePortfolioValues = Boolean(src.hidePortfolioValues);
+
+  // Trading entries
+  const trades: TradingEntry[] = [];
+  if (Array.isArray(src.trades)) {
+    const seenTradeIds = new Set<string>();
+    for (const rawTrade of src.trades) {
+      if (!rawTrade || typeof rawTrade !== 'object') continue;
+      const t = rawTrade as Partial<TradingEntry>;
+      const id = typeof t.id === 'string' ? t.id.trim().slice(0, 64) : '';
+      const sym = String(t.symbol || '').trim().toUpperCase();
+      if (!id || seenTradeIds.has(id) || !SYMBOL_REGEX.test(sym)) continue;
+      const entryPrice = Number(t.entryPrice);
+      const targetGainPct = Number(t.targetGainPct);
+      if (!Number.isFinite(entryPrice) || entryPrice <= 0) continue;
+      if (!Number.isFinite(targetGainPct)) continue;
+      const exitPriceRaw = t.exitPrice === null || t.exitPrice === undefined ? null : Number(t.exitPrice);
+      const exitPrice =
+        exitPriceRaw !== null && Number.isFinite(exitPriceRaw) && exitPriceRaw > 0
+          ? exitPriceRaw
+          : null;
+      const status = t.status === 'concluido' ? 'concluido' : 'em_execucao';
+      const allocatedRaw = Number(t.allocatedUsd);
+      const allocatedUsd =
+        Number.isFinite(allocatedRaw) && allocatedRaw > 0 ? allocatedRaw : undefined;
+      const isBot = Boolean(t.isBot);
+      const createdAt =
+        typeof t.createdAt === 'string' && t.createdAt.trim()
+          ? t.createdAt.trim().slice(0, 40)
+          : new Date().toISOString();
+      seenTradeIds.add(id);
+      trades.push({
+        id,
+        symbol: sym,
+        entryPrice,
+        exitPrice,
+        targetGainPct,
+        allocatedUsd,
+        isBot,
+        status,
+        createdAt,
+      });
+      if (trades.length >= 500) break;
+    }
+  }
+
+  const rawTradingBalance = Number(src.tradingBalanceUsd);
+  const tradingBalanceUsd =
+    Number.isFinite(rawTradingBalance) && rawTradingBalance >= 0 ? rawTradingBalance : 100;
 
   return {
     coins,
@@ -996,7 +1059,10 @@ function sanitizeConfig(raw: unknown): AppConfig {
     alerts,
     alertUnreadSymbols,
     portfolio,
+    portfolioHistory,
     hidePortfolioValues,
+    trades,
+    tradingBalanceUsd,
     selectedSymbol,
     interval,
     currency,

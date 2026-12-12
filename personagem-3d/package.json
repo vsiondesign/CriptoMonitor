@@ -1,0 +1,19 @@
+{
+  "name": "personagem-3d",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@gradio/client": "^2.9.0",
+    "@huggingface/transformers": "^4.3.2",
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0",
+    "vite": "^6.4.6"
+  }
+}

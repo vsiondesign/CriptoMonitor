@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Studio 3D — Visualizador de Personagem</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Top Minimalist Header -->
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <h1>Studio 3D</h1>
+          <span class="badge">TRELLIS 3D</span>
+        </div>
+
+        <div class="topbar-actions">
+          <label for="jpg-upload" class="btn btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            Carregar Imagem JPG
+          </label>
+          <input id="jpg-upload" type="file" accept=".jpg,.jpeg,image/jpeg" hidden />
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="workspace">
+        <!-- 3D Viewport -->
+        <section class="viewport-container">
+          <div id="canvas-mount" class="canvas-mount"></div>
+
+          <!-- Empty / Loading Overlay -->
+          <div id="status-pill" class="status-pill hidden">
+            <span class="spinner"></span>
+            <span id="status-text">Gerando modelo 3D...</span>
+          </div>
+
+          <div id="empty-hint" class="empty-hint">
+            <p>Carregue uma imagem <strong>.JPG</strong> do personagem para gerar o modelo 3D automaticamente</p>
+            <span>Ou gire o modelo de demonstração abaixo nos 3 eixos</span>
+          </div>
+
+          <!-- Reference Thumbnail -->
+          <div id="ref-preview" class="ref-preview hidden">
+            <span class="ref-label">Referência JPG</span>
+            <img id="ref-img" alt="Personagem carregado" />
+          </div>
+        </section>
+
+        <!-- Minimalist Right Control Panel -->
+        <aside class="controls-panel">
+          <div class="panel-section">
+            <div class="section-header">
+              <h2>Rotação 3D</h2>
+              <button id="btn-reset-rot" class="link-btn">Resetar</button>
+            </div>
+
+            <div class="axis-control">
+              <div class="axis-label">
+                <span class="axis-tag axis-x">Eixo X</span>
+                <span id="val-x" class="axis-value">0°</span>
+              </div>
+              <input id="rot-x" type="range" min="-180" max="180" value="0" step="1" />
+            </div>
+
+            <div class="axis-control">
+              <div class="axis-label">
+                <span class="axis-tag axis-y">Eixo Y</span>
+                <span id="val-y" class="axis-value">0°</span>
+              </div>
+              <input id="rot-y" type="range" min="-180" max="180" value="0" step="1" />
+            </div>
+
+            <div class="axis-control">
+              <div class="axis-label">
+                <span class="axis-tag axis-z">Eixo Z</span>
+                <span id="val-z" class="axis-value">0°</span>
+              </div>
+              <input id="rot-z" type="range" min="-180" max="180" value="0" step="1" />
+            </div>
+
+            <div class="toggle-row">
+              <span>Rotação automática</span>
+              <label class="switch">
+                <input id="auto-rotate" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="panel-section">
+            <div class="section-header">
+              <h2>Iluminação &amp; Sombras</h2>
+            </div>
+
+            <div class="axis-control">
+              <div class="axis-label">
+                <span>Intensidade da Luz</span>
+                <span id="val-light" class="axis-value">1.4</span>
+              </div>
+              <input id="light-intensity" type="range" min="0.4" max="2.5" value="1.4" step="0.1" />
+            </div>
+
+            <div class="axis-control">
+              <div class="axis-label">
+                <span>Ângulo da Sombra</span>
+                <span id="val-shadow" class="axis-value">45°</span>
+              </div>
+              <input id="shadow-angle" type="range" min="0" max="360" value="45" step="5" />
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="panel-section">
+            <div class="section-header">
+              <h2>Ângulos Gerados</h2>
+            </div>
+            <div class="angles-grid" id="angles-grid">
+              <button class="angle-chip active" data-rot="0,0,0">Frente</button>
+              <button class="angle-chip" data-rot="0,90,0">Direita</button>
+              <button class="angle-chip" data-rot="0,180,0">Costas</button>
+              <button class="angle-chip" data-rot="0,-90,0">Esquerda</button>
+              <button class="angle-chip" data-rot="-35,35,0">Isométrico</button>
+              <button class="angle-chip" data-rot="90,0,0">Topo</button>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

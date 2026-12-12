@@ -6,7 +6,7 @@ interface CoinEmblemProps {
   colored?: boolean;
 }
 
-const KNOWN_SYMBOLS = new Set(['BTC', 'LTC', 'ETH', 'NEO', 'SOL', 'ADA']);
+const KNOWN_SYMBOLS = new Set(['BTC', 'LTC', 'ETH', 'NEO', 'SOL', 'ADA', 'QTUM', 'XTZ', 'DOT']);
 const FALLBACK_PALETTE = [
   '#3B82F6',
   '#84A93C',
@@ -102,6 +102,38 @@ export function CoinEmblem({
             <circle cx="16.7" cy="9.3" r="1" fill="#FFFFFF" />
             <circle cx="7.3" cy="14.7" r="1" fill="#FFFFFF" />
             <circle cx="16.7" cy="14.7" r="1" fill="#FFFFFF" />
+          </svg>
+        )}
+        {symbol === 'QTUM' && (
+          <svg viewBox="0 0 24 24" className="h-5 w-5">
+            <circle cx="12" cy="12" r="11" fill="#2E9AD0" />
+            <circle cx="11.5" cy="11.5" r="5.2" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+            <polygon points="11.5,8.6 14,11.5 11.5,14.4 9,11.5" fill="#FFFFFF" />
+            <path d="M14.6 14.6L17.4 17.4" stroke="#FFFFFF" strokeWidth="1.9" strokeLinecap="round" />
+          </svg>
+        )}
+        {symbol === 'DOT' && (
+          <svg viewBox="0 0 24 24" className="h-5 w-5">
+            <circle cx="12" cy="12" r="11" fill="#E6007A" />
+            <ellipse cx="12" cy="6.4" rx="2.1" ry="1.4" fill="#FFFFFF" />
+            <ellipse cx="12" cy="17.6" rx="2.1" ry="1.4" fill="#FFFFFF" />
+            <ellipse cx="7.1" cy="9.2" rx="1.4" ry="2.1" transform="rotate(-60 7.1 9.2)" fill="#FFFFFF" />
+            <ellipse cx="16.9" cy="14.8" rx="1.4" ry="2.1" transform="rotate(-60 16.9 14.8)" fill="#FFFFFF" />
+            <ellipse cx="7.1" cy="14.8" rx="1.4" ry="2.1" transform="rotate(60 7.1 14.8)" fill="#FFFFFF" />
+            <ellipse cx="16.9" cy="9.2" rx="1.4" ry="2.1" transform="rotate(60 16.9 9.2)" fill="#FFFFFF" />
+          </svg>
+        )}
+        {symbol === 'XTZ' && (
+          <svg viewBox="0 0 24 24" className="h-5 w-5">
+            <circle cx="12" cy="12" r="11" fill="#2C7DF7" />
+            <path
+              d="M9.4 6.5v8.2a2.2 2.2 0 0 0 2.2 2.2h.4M7.5 9.4h4.5M12.2 10.6h3.8l-3.4 4.2h3.4a1.9 1.9 0 0 1-1.9 2.4c-.9 0-1.6-.4-1.9-1"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         )}
         {!isKnown && (

@@ -39,8 +39,15 @@ function setupAutoUpdater() {
       });
   });
 
+  autoUpdater.on('download-progress', (progress) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(Math.max(0, Math.min(1, progress.percent / 100)));
+    }
+  });
+
   autoUpdater.on('update-downloaded', (info) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.setProgressBar(-1);
 
     void dialog
       .showMessageBox(mainWindow, {
@@ -97,7 +104,7 @@ async function createWindow() {
     minHeight: 600,
     backgroundColor: '#111113',
     autoHideMenuBar: true,
-    title: 'CriptoMonitor',
+    title: `CriptoMonitor v${app.getVersion()}`,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -127,6 +134,10 @@ async function createWindow() {
   });
 
   await mainWindow.loadURL(`http://127.0.0.1:${port}`);
+  mainWindow.setTitle(`CriptoMonitor v${app.getVersion()}`);
+  mainWindow.on('page-title-updated', (e) => {
+    e.preventDefault();
+  });
   setupAutoUpdater();
 
   mainWindow.on('closed', () => {
